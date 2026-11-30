@@ -31,8 +31,10 @@ claude plugin install ./plugins/brain-extraction
 ```
 
 The bundled publication and QC helpers live in each skill's `scripts/`
-directory. Their pinned host-side dependencies are listed in
-`python-requirements.txt`; do not install packages during a Slurm job.
+directory. Each skill includes its own `python-requirements.txt`, so its helper
+dependencies remain available when that skill is installed by itself. The
+plugin-level `python-requirements.txt` pins the combined plugin environment.
+Do not install packages during a Slurm job or active analysis run.
 
 ## Contributors
 

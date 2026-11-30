@@ -87,12 +87,18 @@ containment UNVERIFIED; do not improvise or hand-draw a replacement mask.
 
 ### 3. Run the numeric battery
 
-In the retained SLURM script, set `SKILL_DIR` to the resolved installed
-directory for this skill and resolve the host Python interpreter before loading
-any neuroimaging module. Do not rely on agent variables being passed to Slurm.
-These numeric and overlay helpers use the pinned host packages in the plugin's
-`python-requirements.txt`; no FSL module is required for these helper calls.
-Run all image reads and metrics in the submitted job.
+In a retained `analysis_<step>_<description>.sh` script, set `SKILL_DIR` to
+this skill's resolved installed directory and resolve the Python interpreter
+before loading any neuroimaging module. These numeric and overlay helpers use
+the pinned packages in this skill's `python-requirements.txt`; no FSL module
+is required for these helper calls. If a working Slurm scheduler is available,
+submit the script and retain its job ID, accounting, and logs. In a pod without
+Slurm, run it in the foreground within pod limits and retain the exact command,
+timestamps, exit code, and logs. Do not require `sacct` or invent a job ID in
+pod mode. Run all image reads and metrics in that retained run.
+
+Before a pod run, set and export a unique `POD_RUN_ID` (for example,
+`pod_$(hostname)_$(date +%Y%m%d-%H%M%S)`) and pass it to the retained script.
 
 ```bash
 SKILL_DIR="/absolute/path/to/lesion-segmentation-qc" # Replace with the installed path before submission.
@@ -103,7 +109,8 @@ test -f "${SKILL_DIR}/scripts/lesion_qc_metrics.py"
 "${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib"
 mkdir -p qc logs
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${SLURM_JOB_ID}.txt"
+RUN_ID="${SLURM_JOB_ID:-${POD_RUN_ID:-pod_$(hostname)_${TIMESTAMP}}}"
+printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${RUN_ID}.txt"
 "${HELPER_PYTHON}" "${SKILL_DIR}/scripts/lesion_qc_metrics.py" \
   --lesion "<lesion_mask>" \
   --type wmh \
@@ -118,7 +125,7 @@ WMH type and FLAIR option. For acute stroke, use
 the middle of a continued command.
 
 Check the pinned `numpy`, `nibabel`, `scipy`, and `matplotlib` versions in
-`${SKILL_DIR}/../../python-requirements.txt`. If a dependency is missing,
+`${SKILL_DIR}/python-requirements.txt`. If a dependency is missing,
 report the environment limitation; do not install packages during the QC run.
 
 **Supply an exact-grid brain mask.** Without it containment cannot be checked at all, and
@@ -167,12 +174,14 @@ accuracy and completeness UNVERIFIED, and cap confidence at Medium.
 
 ### 6. Reports
 
-After the QC job completes, read its timestamp file using the captured Slurm
-job ID. Use that value for both report names so they match the JSON and overlay
-produced by the job.
+After the retained QC run completes, read its timestamp file using the Slurm
+job ID or pod run ID. Use that value for both report names so they match the
+JSON and overlay produced by the run.
 
 ```bash
-TIMESTAMP="$(cat "logs/qc_timestamp_${JOB_ID}.txt")"
+RUN_ID="${JOB_ID:-${POD_RUN_ID:-}}"
+: "${RUN_ID:?Set JOB_ID from Slurm or POD_RUN_ID from the local pod run}"
+TIMESTAMP="$(cat "logs/qc_timestamp_${RUN_ID}.txt")"
 ```
 
 Write the QC report to `qc/<prefix>_<tool>_<timestamp>_lesion_ai_eval.md`, and a

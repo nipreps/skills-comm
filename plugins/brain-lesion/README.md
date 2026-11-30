@@ -33,8 +33,10 @@ also require the existing `brain-extraction` collection. The procedures report
 unavailable dependencies and stop safely; they do not ask for a tool choice or
 manufacture a replacement workflow.
 
-Host-side QC and publication helpers use the pinned packages in
-`python-requirements.txt`; do not install packages during a Slurm analysis job.
+Skills with bundled Python helpers carry a local `python-requirements.txt`, so
+an individually installed helper skill retains its dependencies. The
+plugin-level file pins the combined plugin environment. Do not install packages
+during a Slurm job or active analysis run.
 
 ## Contributors
 
