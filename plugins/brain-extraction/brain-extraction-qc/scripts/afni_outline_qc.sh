@@ -39,7 +39,7 @@ done
 [[ -f "$MASK" ]] || { echo "ERROR: mask not found: $MASK" >&2; exit 2; }
 
 command -v @chauffeur_afni >/dev/null || {
-  echo "ERROR: load afni/26.0.07 in the parent Slurm script before calling this helper" >&2
+  echo "ERROR: load afni/26.0.07 in the parent analysis script before calling this helper" >&2
   exit 2
 }
 
@@ -149,7 +149,7 @@ if [[ -z "${CAT_OUT}" || ! -s "${CAT_OUT}" ]]; then
 fi
 
 PNG_TMP="${WORKDIR}/outline.png"
-CONVERT_PYTHON="${HELPER_PYTHON:?set HELPER_PYTHON in the parent Slurm script before loading AFNI}"
+CONVERT_PYTHON="${HELPER_PYTHON:?set HELPER_PYTHON in the parent analysis script before loading AFNI}"
 "${CONVERT_PYTHON}" - "${CAT_OUT}" "${PNG_TMP}" <<'PY'
 from pathlib import Path
 import sys
