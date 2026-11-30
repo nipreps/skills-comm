@@ -1,7 +1,9 @@
 # Brain-mask QC script and output contract
 
 The bundled scripts are the source of truth for implementation details. Run
-image reads inside a retained SLURM script, not in an interactive shell.
+image reads inside the retained analysis script. Submit it to Slurm when a
+working scheduler is available; in a pod without Slurm, run it in the
+foreground within pod limits and retain command, exit status, and logs.
 
 ## Scripts
 
@@ -23,7 +25,7 @@ is missing, report the limitation; do not install packages during the QC run.
 
 For one run, save the metrics JSON, outline PNG, optional mosaic PNG, AI report,
 and blank human verification form under the requested QC output directory. Set
-the timestamp inside the Slurm job, save it with the job ID, and reuse it in
-every filename. The metrics JSON records numeric values and verdict; it does
+the timestamp inside the run, save it with the Slurm job ID or pod run ID, and
+reuse it in every filename. The metrics JSON records numeric values and verdict; it does
 not claim visual review. Record dura and superior sagittal sinus inclusion as
 UNVERIFIED unless the outline was actually inspected.

@@ -54,16 +54,23 @@ ls "<anat>" "<mask>"
 Stop and report if either is missing. Infer the tool name from the path when you
 can (`derivatives/synthstrip_*/...` → `synthstrip`); fall back to `unknown-tool`.
 
-Create the run timestamp inside the retained Slurm script, not in the
-interactive submission shell. Save it under the Slurm job ID so the report and
-human form can reuse the exact same value after the job completes.
+Create the run timestamp inside the retained script. In Slurm, key the
+timestamp file by the captured job ID; in a pod without Slurm, key it by a
+unique local run ID. This lets the report and human form reuse the same value
+without assuming a scheduler exists.
+
+Before a pod run, set and export a unique `POD_RUN_ID` (for example,
+`pod_$(hostname)_$(date +%Y%m%d-%H%M%S)`) and pass it to the retained script.
 
 ### 2. Run the numeric battery
 
-Before loading the imaging module, set `SKILL_DIR` to this skill's resolved
-installed directory and resolve the host Python interpreter. Do not rely on
-agent environment variables being passed to Slurm. Verify required imports
-inside the retained SLURM script. Keep all image reads and metrics in that job.
+Before loading an imaging module, set `SKILL_DIR` to this skill's resolved
+installed directory and resolve the Python interpreter. Verify required
+imports inside the retained script. If a working Slurm scheduler is available,
+submit the script and retain its job ID, accounting, and logs. In a pod without
+Slurm, run it in the foreground within pod limits and retain the command,
+timestamps, exit code, and logs; do not require `sacct` or invent a job ID.
+Keep all image reads and metrics in that retained run.
 
 ```bash
 # Resolve the skill directory and host interpreter before module wrappers can
@@ -72,8 +79,9 @@ SKILL_DIR="/absolute/path/to/brain-extraction-qc" # Replace with the installed p
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/qc_metrics.py"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+RUN_ID="${SLURM_JOB_ID:-${POD_RUN_ID:-pod_$(hostname)_${TIMESTAMP}}}"
 mkdir -p qc logs
-printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${SLURM_JOB_ID}.txt"
+printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${RUN_ID}.txt"
 HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
 "${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib, PIL"
@@ -84,7 +92,7 @@ export HELPER_PYTHON
   --json "qc/<prefix>_<tool>_${TIMESTAMP}_metrics.json"
 ```
 
-Use the same Slurm script for the metrics, AFNI outline, and optional mosaic
+Use the same retained script for metrics, AFNI outline, and optional mosaic
 steps so each artifact uses this timestamp.
 
 The anatomical image and brain mask are positional arguments in that order.
@@ -93,10 +101,10 @@ generic `--mask` flag. Run the bundled script with `--help` rather
 than transferring flags between the two QC skills.
 
 Requires the pinned `numpy`, `nibabel`, and `scipy` versions from
-`${SKILL_DIR}/../python-requirements.txt`. Resolve
+`${SKILL_DIR}/python-requirements.txt`. Resolve
 `HELPER_PYTHON` with `command -v python3` before loading the imaging module,
-then check the imports in the SLURM script. If a dependency is missing, report
-the environment limitation; do not install packages during the QC run.
+then check the imports in the retained script. If a dependency is missing,
+report the environment limitation; do not install packages during the QC run.
 
 It prints a metric table, a per-criterion PASS/BORDERLINE/FAIL roll-up, and a
 `NUMERIC VERDICT`, and writes the same as JSON. Read
@@ -128,14 +136,21 @@ module spider afni     # or: module -t avail afni
 module spider afni/26.0.07
 ```
 
-In the retained `analysis_<N>_<description>.sh` job, resolve the host Python
-before loading AFNI, export it for the helper, then load the pinned module.
+In the retained `analysis_<N>_<description>.sh` script, resolve the Python
+interpreter before loading AFNI, export it for the helper, then load the pinned
+module when using Neurodesk. In a pod, verify that the installed executable is
+the tested AFNI version before using it; the Neurodesk module may not exist
+there.
 The bundled script is parameterised, so run it directly instead of editing a
 copy. Do not run the rendering step on the login node.
 
 ```bash
 export HELPER_PYTHON
-module load afni/26.0.07
+if command -v module >/dev/null 2>&1; then
+  module load afni/26.0.07
+else
+  command -v @chauffeur_afni >/dev/null
+fi
 bash "${SKILL_DIR}/scripts/afni_outline_qc.sh" \
   -a "<anat>" \
   -m "<mask>" \
@@ -202,7 +217,9 @@ those labels later, and a renamed criterion silently drops out of that analysis.
 Verify both exist and are non-empty before reporting done:
 
 ```bash
-TIMESTAMP="$(cat "logs/qc_timestamp_${JOB_ID}.txt")"
+RUN_ID="${JOB_ID:-${POD_RUN_ID:-}}"
+: "${RUN_ID:?Set JOB_ID from Slurm or POD_RUN_ID from the local pod run}"
+TIMESTAMP="$(cat "logs/qc_timestamp_${RUN_ID}.txt")"
 test -s "qc/<prefix>_<tool>_${TIMESTAMP}_ai_eval.md" \
   && test -s "qc/<prefix>_<tool>_${TIMESTAMP}_human_eval.md"
 ```
