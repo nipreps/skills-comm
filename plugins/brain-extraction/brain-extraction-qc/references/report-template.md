@@ -20,9 +20,9 @@ Save to `qc/<prefix>_<tool>_<timestamp>_ai_eval.md`.
 **Mosaic PNG:** <mosaic png path, or "not generated">
 **Input integrity:** <PASS | WARNING | FAIL | NOT CHECKED> — <audit report path and concise evidence>
 
-Use `NOT CHECKED` only when QC stops before metrics because the required audit
-could not run; do not emit a QC verdict in that case. A FAIL audit also stops
-QC and must be reported as a blocker.
+Use `NOT CHECKED` when the integrity audit was unavailable or could not run;
+record the reason and continue QC with this limitation stated. A FAIL audit
+still stops the workflow and must be reported as a blocker.
 
 **Evidence basis:** <numeric-only | numeric + visual>
 **Vision available:** <yes | no>

@@ -41,9 +41,10 @@ So QC combines **four independent lines of evidence** and reads the *agreement a
 Before reading image contents, reuse a current `data-integrity` report covering
 the exact unchanged fixed, moving, warped, label, and mask inputs, or invoke
 `data-integrity` on them. Stop if it reports FAIL and carry any warnings into
-the QC report. If the skill is unavailable, stop and report the required
-`neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
-the exact paths and its recorded file sizes and modification times still match.
+the QC report. If the skill is unavailable, record integrity as NOT CHECKED,
+warn in the QC report, and continue without claiming the audit passed. Reuse an
+audit only when it lists the exact paths and its recorded file sizes and
+modification times still match.
 This preflight does not replace registration QC.
 
 QC quality is capped by available evidence. Inventory inputs first:

@@ -17,10 +17,11 @@ contract. Tool references are neutral capability sheets, not a preferred order.
 `data-integrity` report that covers the exact unchanged extraction image and
 reference grid, or invoke `data-integrity` on them. Stop if it reports FAIL;
 carry any WARNING into the extraction and QC reports. Do not begin skull
-stripping while input integrity is unknown. Reuse an audit only when its input
+stripping while a reported FAIL is unresolved. Reuse an audit only when its input
 inventory names these exact paths and its recorded file sizes and modification
 times still match; otherwise rerun the audit. If `data-integrity` is unavailable,
-stop and report the required `neuroimaging-integrity` plugin dependency.
+warn that integrity is NOT CHECKED, continue with extraction, and carry that
+uncertainty into QC. Do not describe the inputs as integrity-verified.
 
 ## 1. Check the anatomical target
 

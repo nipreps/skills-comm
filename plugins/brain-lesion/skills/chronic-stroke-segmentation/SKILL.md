@@ -8,8 +8,8 @@ description: >
   lesion-identification marks it eligible. Do not use for acute stroke, WMH,
   MS, haemorrhage, tumour, or an unresolved lesion type. Before reading image
   contents, first invoke `data-integrity` unless a current report covers the
-  exact unchanged inputs. Stop and report the required `neuroimaging-integrity`
-  plugin if the skill is unavailable; never bypass the audit.
+  exact unchanged inputs. If unavailable, warn that integrity is NOT CHECKED and
+  carry that uncertainty into QC; do not claim the inputs passed an audit.
 ---
 
 # Chronic stroke segmentation
@@ -20,10 +20,10 @@ the default for compatible T1w input; LINDA is a documented fallback.
 **First, audit the input images.** Reuse a current `data-integrity` report for
 the exact unchanged T1w and any supplied T2w/FLAIR, or invoke `data-integrity`
 before inspecting image contents. Stop on FAIL; carry any WARNING into the
-segmentation and QC reports. Do not proceed while input integrity is unknown.
-If the skill is unavailable, stop and report the required
-`neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
-the exact paths and its recorded file sizes and modification times still match.
+segmentation and QC reports. Do not proceed while a reported integrity FAIL is
+unresolved. If the skill is unavailable, warn that integrity is NOT CHECKED and
+carry that uncertainty into QC. Reuse an audit only when it lists the exact
+paths and its recorded file sizes and modification times still match.
 
 ## 1. Check the imaging evidence
 

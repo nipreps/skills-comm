@@ -8,7 +8,8 @@ description: >
   pathology-specific segmentation when lesion type is not established. Do not
   invoke merely to reconfirm an explicitly stated acute stroke, chronic stroke,
   or WMH task. Before reading image contents, first invoke `data-integrity`
-  unless a current report covers the exact unchanged inputs.
+  unless a current report covers the exact unchanged inputs. If unavailable,
+  warn that integrity is NOT CHECKED and carry that uncertainty forward.
 metadata:
   short-description: Identify lesion type before segmenting
 ---
@@ -28,9 +29,9 @@ merely visible.
 **First, audit the supplied images.** Reuse a current `data-integrity` report
 that covers the exact unchanged files, or invoke `data-integrity` before
 reading image contents. Stop on FAIL; carry WARNING or NOT CHECKED results into
-the confidence and completeness statements. If the skill is unavailable, stop
-and report the required `neuroimaging-integrity` plugin dependency. Reuse an
-audit only when it lists the exact paths and its recorded file sizes and
+the confidence and completeness statements. If the skill is unavailable, warn
+that integrity is NOT CHECKED and continue with this limitation stated. Reuse
+an audit only when it lists the exact paths and its recorded file sizes and
 modification times still match. Do not perform the sequence/header inventory
 below before this gate.
 
@@ -60,10 +61,11 @@ the images do. Establish this first, including whether each file is a usable
 report when one exists. Before probing, check that the report covers these exact
 files. If no current report exists, the files changed, or a corruption or
 completeness concern remains, invoke the `data-integrity` skill and save its
-report before continuing. Do not treat a sequence/header inventory as a
-substitute for that audit. When there is no independent expected inventory or
-checksum, state that completeness cannot be proven. An integrity pass does not
-establish that images are correctly labelled or clinically interpretable.
+report when available. If unavailable, record NOT CHECKED and warn, then
+continue with that limitation stated. Do not treat a sequence/header inventory
+as a substitute for the audit. When there is no independent expected inventory
+or checksum, state that completeness cannot be proven. An integrity pass does
+not establish that images are correctly labelled or clinically interpretable.
 
 Put voxel-wise probe and image-rendering commands in a named,
 version-pinned `analysis_<step>_<description>.sh` script. In Neurodesk, submit

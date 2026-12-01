@@ -27,9 +27,11 @@ math in Python.
 the exact unchanged fixed, moving, and template images, or invoke
 `data-integrity` before image inspection. Stop on FAIL and carry any WARNING
 into registration QC. Do not start registration while input integrity is
-unknown. If the skill is unavailable, stop and report the required
-`neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
-the exact paths and its recorded file sizes and modification times still match.
+unresolved after a reported FAIL. If the skill is unavailable, warn that
+integrity is NOT CHECKED and continue with registration, carrying that
+uncertainty into QC. Never describe the inputs as integrity-verified. Reuse an
+audit only when it lists the exact paths and its recorded file sizes and
+modification times still match.
 
 ## Core principle: do not reimplement registration
 
@@ -55,8 +57,8 @@ Python wrapper only for batching.
 Before inspecting or processing input images, invoke `data-integrity` unless a
 current audit covers these exact unchanged files. Stop on an integrity FAIL;
 carry any WARNING into the registration and registration-QC reports. If the
-skill is unavailable, stop and report the required `neuroimaging-integrity`
-plugin dependency.
+skill is unavailable, record integrity as NOT CHECKED, warn in the report, and
+continue without claiming the audit passed.
 
 On Neurodesk, discover and load the chosen Lmod module before reading image
 data. In a pod without Lmod, check the installed executable and its version

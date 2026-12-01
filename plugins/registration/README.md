@@ -7,12 +7,11 @@ Perform and quality-control medical/neuroimaging image registration.
 - `registration/` — align, register, normalize, warp, resample, or spatially transform images using validated Neurodesk tools.
 - `registration-qc/` — compute registration metrics and render visuals to return a structured PASS / BORDERLINE / FAIL verdict.
 
-## Dependency
+## Input integrity
 
-Both skills run the `data-integrity` skill before reading MRI inputs. Install or
-make available the `neuroimaging-integrity` plugin as well. If it is unavailable,
-the workflow stops and reports the missing dependency instead of bypassing the
-input audit.
+Both skills run the `data-integrity` skill before reading MRI inputs when it is
+available. Installing `neuroimaging-integrity` is recommended. If unavailable,
+warn that integrity is NOT CHECKED and continue without claiming an audit passed.
 
 ## Contributors
 
