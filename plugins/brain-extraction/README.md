@@ -36,6 +36,20 @@ dependencies remain available when that skill is installed by itself. The
 plugin-level `python-requirements.txt` pins the combined plugin environment.
 Do not install packages during a Slurm job or active analysis run.
 
+## Input integrity
+
+Both skills run the `data-integrity` skill before reading MRI inputs when it is
+available. Installing or making available `neuroimaging-integrity` is
+recommended:
+
+```bash
+claude --plugin-dir ./plugins/brain-extraction --plugin-dir ./plugins/neuroimaging-integrity
+```
+
+If `data-integrity` is unavailable, warn that integrity is NOT CHECKED and carry
+that uncertainty into QC; extraction can continue without claiming an audit
+passed.
+
 ## Contributors
 
 - Brent McPherson

@@ -11,6 +11,9 @@ description: >
   segmentation", "is this lesion mask any good", or "lesion-segmentation-qc".
   Also invoke when the user references a file ending in `_lesion.nii.gz`,
   `_lesion_mask.nii.gz`, or `_wmh.nii.gz` and asks to check or validate it.
+  Before reading image contents, first invoke `data-integrity` unless a current
+  report covers the exact unchanged inputs. If unavailable, warn that integrity
+  is NOT CHECKED and carry that uncertainty forward.
 metadata:
   short-description: QC a lesion mask (type-aware numeric battery)
 ---
@@ -42,15 +45,21 @@ mode a plausible-looking mask hides best.
 
 ## Workflow
 
-1. Establish the lesion type from the request or upstream evidence; never
+1. Reuse a current `data-integrity` report for the exact unchanged lesion mask,
+   brain mask, and modality images, or invoke `data-integrity` before reading
+   image contents. Stop if it reports FAIL and carry any warnings into the
+   report. If the skill is unavailable, warn that integrity is NOT CHECKED and
+   continue with this limitation stated. Reuse an audit only when it lists the
+   exact paths and its recorded file sizes and modification times still match.
+2. Establish the lesion type from the request or upstream evidence; never
    guess.
-2. Resolve exact-grid upstream inputs through the producer skills.
-3. Run the numeric battery and save `metrics.json`.
-4. Render the overlay PNG for human review.
-5. If image vision is available, inspect the overlay and reconcile it with the
+3. Resolve exact-grid upstream inputs through the producer skills.
+4. Run the numeric battery and save `metrics.json`.
+5. Render the overlay PNG for human review.
+6. If image vision is available, inspect the overlay and reconcile it with the
    numeric results; otherwise mark boundary accuracy UNVERIFIED.
-6. Write the report and blank human verification form.
-7. Summarise the verdict and unresolved checks.
+7. Write the report and blank human verification form.
+8. Summarise the verdict and unresolved checks.
 
 ### 1. Establish the lesion type
 
@@ -106,7 +115,7 @@ HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/lesion_qc_metrics.py"
-"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 mkdir -p qc logs
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
 RUN_ID="${SLURM_JOB_ID:-${POD_RUN_ID:-pod_$(hostname)_${TIMESTAMP}}}"
@@ -124,9 +133,11 @@ WMH type and FLAIR option. For acute stroke, use
 `--type acute_stroke --dwi <DWI> --adc <ADC>`. Do not put shell comments in
 the middle of a continued command.
 
-Check the pinned `numpy`, `nibabel`, `scipy`, and `matplotlib` versions in
+Check the pinned `numpy`, `nibabel`, and `scipy` versions in
 `${SKILL_DIR}/python-requirements.txt`. If a dependency is missing,
 report the environment limitation; do not install packages during the QC run.
+The bundled PNG renderer uses the Python standard library and does not require
+Matplotlib or Pillow.
 
 **Supply an exact-grid brain mask.** Without it containment cannot be checked at all, and
 the midline is estimated from the lesion itself, which makes laterality

@@ -10,7 +10,9 @@ description: >
   extraction", "QC the mask", "validate skull strip", "review brain
   extraction", "evaluate the mask", or "brain-extraction-qc". Also invoke when
   the user references a file ending in `_brain.nii.gz`, `_mask.nii.gz`, or
-  `_brain_mask.nii.gz` and asks to check, review, or validate it.
+  `_brain_mask.nii.gz` and asks to check, review, or validate it. Before
+  reading image contents, invoke `data-integrity` unless a current audit covers
+  the exact unchanged anatomical and mask files.
 metadata:
   short-description: QC a brain mask (numeric battery + outline PNG)
 ---
@@ -32,16 +34,23 @@ where a correct boundary also sits. Report it as UNVERIFIED rather than guessing
 
 ## Workflow
 
-1. Identify the anatomical image and brain mask.
-2. Run the numeric battery and save `metrics.json`.
-3. Render the AFNI outline PNG for human review.
-4. Render the mosaic PNG when it adds context.
-5. If image vision is available, inspect the outline and reconcile it with the
+1. Reuse a current `data-integrity` audit for the exact unchanged files, or
+   invoke `data-integrity` before image reads. Stop if it reports FAIL and
+   carry any WARNING into this QC report. Reuse an audit only when its input
+   inventory names these exact paths and its recorded file sizes and modification
+   times still match; otherwise rerun it. If `data-integrity` is unavailable,
+   warn that integrity is NOT CHECKED, continue QC, and include the uncertainty
+   in this report. Never describe the inputs as integrity-verified.
+2. Identify the anatomical image and brain mask.
+3. Run the numeric battery and save `metrics.json`.
+4. Render the AFNI outline PNG for human review.
+5. Render the mosaic PNG when it adds context.
+6. If image vision is available, inspect the outline and reconcile it with the
    numbers; otherwise mark dura inclusion UNVERIFIED.
-6. Write the AI report and blank human verification form.
-7. Summarise the numeric verdict and unresolved visual checks.
+7. Write the AI report and blank human verification form.
+8. Summarise the numeric verdict and unresolved visual checks.
 
-### 1. Identify inputs
+### 2. Identify inputs
 
 Use the original anatomical NIfTI, the brain mask NIfTI, and any supplied
 output prefix and tool name. If a required file is missing, report the exact
@@ -62,7 +71,7 @@ without assuming a scheduler exists.
 Before a pod run, set and export a unique `POD_RUN_ID` (for example,
 `pod_$(hostname)_$(date +%Y%m%d-%H%M%S)`) and pass it to the retained script.
 
-### 2. Run the numeric battery
+### 3. Run the numeric battery
 
 Before loading an imaging module, set `SKILL_DIR` to this skill's resolved
 installed directory and resolve the Python interpreter. Verify required
@@ -76,6 +85,7 @@ Keep all image reads and metrics in that retained run.
 # Resolve the skill directory and host interpreter before module wrappers can
 # change PATH.
 SKILL_DIR="/absolute/path/to/brain-extraction-qc" # Replace with the installed path before submission.
+export SKILL_DIR
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/qc_metrics.py"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
@@ -84,7 +94,7 @@ mkdir -p qc logs
 printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${RUN_ID}.txt"
 HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
-"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib, PIL"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 export HELPER_PYTHON
 
 "${HELPER_PYTHON}" "${SKILL_DIR}/scripts/qc_metrics.py" "<anat>" "<mask>" \
@@ -105,6 +115,8 @@ Requires the pinned `numpy`, `nibabel`, and `scipy` versions from
 `HELPER_PYTHON` with `command -v python3` before loading the imaging module,
 then check the imports in the retained script. If a dependency is missing,
 report the environment limitation; do not install packages during the QC run.
+The bundled PNG renderers use the Python standard library for image encoding;
+they do not require Matplotlib or Pillow.
 
 It prints a metric table, a per-criterion PASS/BORDERLINE/FAIL roll-up, and a
 `NUMERIC VERDICT`, and writes the same as JSON. Read
@@ -123,7 +135,7 @@ For an image in a Nipoppy dataset, read
 view is useful. Keep the structured report and verification form as the
 portable QC record.
 
-### 3. Render the AFNI outline PNG
+### 4. Render the AFNI outline PNG
 
 Always produce this, even with no vision — the human reviewer needs it, and it
 is the artefact the human form is filled in against.
@@ -175,7 +187,7 @@ bounding box first so montage panels are not wasted on empty air, and converts
 Verify it landed: `ls -lh "<outline_png>"`. If it is missing, say so; the numeric
 QC still stands on its own, but the human review step is blocked.
 
-### 4. Render the mosaic PNG (optional)
+### 5. Render the mosaic PNG (optional)
 
 Supporting context for a human — filled mask plus cyan contour, three planes.
 
@@ -184,7 +196,7 @@ Supporting context for a human — filled mask plus cyan contour, three planes.
   "qc/<prefix>_<tool>_${TIMESTAMP}_qc.png"
 ```
 
-### 5. Visual review — only if you can actually see images
+### 6. Visual review — only if you can actually see images
 
 **If you have image-viewing capability:** open the outline PNG at high detail
 and read `references/ai-evaluation-criteria.md` for the visual rubric. Check
@@ -203,7 +215,7 @@ UNVERIFIED, cap confidence at Medium, and record `Evidence basis: numeric-only`.
 This is a complete numeric QC report. Visual boundary review remains pending
 for criteria the numeric battery cannot assess, including dura.
 
-### 6. Write the reports
+### 7. Write the reports
 
 Save the AI report to `qc/<prefix>_<tool>_<timestamp>_ai_eval.md` using the
 template in `references/report-template.md`, then write a blank human form from
@@ -227,7 +239,7 @@ test -s "qc/<prefix>_<tool>_${TIMESTAMP}_ai_eval.md" \
 Leave the human form blank and report that human verification remains pending.
 Provide the form and outline paths without soliciting a response.
 
-### 7. Summarise
+### 8. Summarise
 
 Report the verdict and confidence, the evidence basis (numeric-only or
 numeric+visual), paths to every artefact, each Borderline/Fail criterion with

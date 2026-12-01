@@ -3,8 +3,9 @@ name: data-integrity
 description: >
   Check downloaded or task-input neuroimaging data for corruption, missing or
   duplicate files/slices, inconsistent acquisition metadata, and geometry
-  problems. Invoke after download or before analysis when input integrity is
-  unknown. Trigger on requests such as "check the DICOM series is complete",
+  problems. Invoke after download and proactively before downstream analysis
+  whenever no current audit covers the exact inputs, including brain extraction,
+  registration, and segmentation. Trigger on requests such as "check the DICOM series is complete",
   "audit these NIfTI files", or "verify the MRI data integrity". Does not
   diagnose image content or repair metadata.
 metadata:
@@ -19,24 +20,25 @@ or transfer and at task start when no trustworthy audit exists. Keep the audit
 read-only: never rename, delete, decompress over, rewrite headers, or silently
 repair source data. Write reports and any derived manifests separately.
 
-**Execution boundary:** perform the audit through the environment's required
-batch workflow. On Neurodesk, write a retained `analysis_<step>_data_integrity.sh`
-with an explicitly version-pinned module, then submit it to Slurm and inspect
-the job and logs. This applies to every audit operation that opens, decompresses,
-parses, hashes, or computes from input files, including preliminary checks and
-debugging retries. Do not run NIfTI/DICOM readers, voxel statistics, gzip tests
-on image inputs, or the audit script directly in an interactive shell. Only
-module/resource discovery that does not access the input data may run before
-the batch script is submitted. Before submission, limit module discovery to the
-single selected parser/tool and exact version (for example,
-`module spider fsl/6.0.7.23`); do not dump or search the full module catalog.
-Do not submit a separate environment-only probe job: put the module load and
-runtime checks at the start of the audit script itself.
-Safe pre-submit commands do not mention image paths. In particular, do not use
-`fslhd`, `fslinfo`, `fslval`, `fslstats`, Python image libraries, `gzip -t`, or
-any other reader/test against an input until that command is inside the Slurm
-script. If a trustworthy current audit already exists, reuse it instead of
-repeating its image reads.
+**Execution boundary:** always keep input reads in a retained
+`analysis_<step>_data_integrity.sh` script. Detect the active runtime before
+reading data. On Neurodesk with a working Slurm scheduler, pin the parser module,
+submit the script, and retain the job ID, accounting state/exit code, and logs.
+In a pod without Slurm, run the same retained script in the foreground within
+the pod's actual resource limits; retain the exact command, tool versions,
+start/end times, exit code, stdout/stderr, and visible CPU/memory limits. Never
+require `sbatch`, `squeue`, or `sacct` in pod mode, and never invent scheduler
+evidence. If the task is already inside a Slurm allocation, run inside that
+allocation and record its job ID. Do not run NIfTI/DICOM readers, voxel
+statistics, gzip tests on image inputs, or the audit script as ad hoc commands
+outside the retained script. Only tool and runtime discovery that does not
+access input data may happen before the script runs. In Neurodesk, limit module
+discovery to the selected parser and exact version (for example,
+`module spider fsl/6.0.7.23`); in a pod, verify the installed executable and
+record its exact version instead. Do not dump the full module catalog or submit
+a separate environment-only probe job. Put module/tool and runtime checks at
+the start of the audit script itself. If a trustworthy current audit already
+exists, reuse it instead of repeating its image reads.
 
 Limit discovery to the supplied input, this task's output workspace, relevant
 skill references, and the documented tool/module catalog. Do not search the
@@ -141,7 +143,11 @@ order, and safe handling of parser failures.
 Write a concise audit with one status for each relevant check: PASS, FAIL,
 WARNING, or NOT CHECKED. Include evidence (counts, hashes or mismatch paths,
 UIDs where safe, dimensions, spacing, affine comparison), the expected source,
-tools and versions, and limitations.
+tools and versions, and limitations. List the exact resolved input paths and,
+for each file, its byte size and modification time at audit time. Include a
+cryptographic hash when one was computed. Downstream skills may reuse the audit
+only when their exact inputs appear in this inventory and current file sizes
+and modification times match; otherwise they must rerun the audit.
 
 When the request asks whether a dataset or series is complete, also give an
 overall status that reflects completeness. Do not let a PASS for one internal
@@ -188,8 +194,9 @@ copy.
 
 - Keep the audit read-only. Never repair metadata, drop files, infer missing
   slices, or overwrite source data.
-- Run all commands that read input data inside a retained script submitted to
-  SLURM, with the exact parser/tool module version pinned.
+- Run all commands that read input data inside a retained script, using Slurm
+  when it is available and foreground pod execution otherwise. Pin the exact
+  parser/tool version and preserve mode-appropriate execution evidence.
 - Do not download replacement data or claim completeness without an independent
   inventory, checksum, or source-series comparison.
 - Report unresolved uncertainty; integrity checks do not diagnose image

@@ -17,6 +17,21 @@
 
 set -euo pipefail
 
+# Resolve bundled helpers from this skill when called directly; an explicit
+# caller value remains authoritative (including from a retained Slurm script).
+SKILL_DIR="${SKILL_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+if [[ -z "${HELPER_PYTHON:-}" ]]; then
+  HELPER_PYTHON="$(command -v python3 || true)"
+fi
+[[ -f "${SKILL_DIR}/scripts/raster_png.py" ]] || {
+  echo "ERROR: raster_png.py not found under SKILL_DIR=${SKILL_DIR}" >&2
+  exit 2
+}
+[[ -n "${HELPER_PYTHON}" && -x "${HELPER_PYTHON}" ]] || {
+  echo "ERROR: python3 is required for the bundled PNG converter" >&2
+  exit 2
+}
+
 MONTX=5                    # slices across, per plane
 MONTY=3                    # rows, per plane -> MONTX*MONTY slices per plane
 ANAT=""; MASK=""; OUTLINE_PNG=""
@@ -38,10 +53,12 @@ done
 [[ -f "$ANAT" ]] || { echo "ERROR: anat not found: $ANAT" >&2; exit 2; }
 [[ -f "$MASK" ]] || { echo "ERROR: mask not found: $MASK" >&2; exit 2; }
 
-command -v @chauffeur_afni >/dev/null || {
-  echo "ERROR: load afni/26.0.07 in the parent analysis script before calling this helper" >&2
-  exit 2
-}
+for tool in @chauffeur_afni 3dcalc 3dmask_tool 3dBrickStat 3dAutobox 3dresample 2dcat; do
+  command -v "${tool}" >/dev/null || {
+    echo "ERROR: required AFNI executable is unavailable: ${tool}" >&2
+    exit 2
+  }
+done
 
 OUTDIR="$(dirname "${OUTLINE_PNG}")"
 mkdir -p "${OUTDIR}"
@@ -149,20 +166,9 @@ if [[ -z "${CAT_OUT}" || ! -s "${CAT_OUT}" ]]; then
 fi
 
 PNG_TMP="${WORKDIR}/outline.png"
-CONVERT_PYTHON="${HELPER_PYTHON:?set HELPER_PYTHON in the parent analysis script before loading AFNI}"
-"${CONVERT_PYTHON}" - "${CAT_OUT}" "${PNG_TMP}" <<'PY'
-from pathlib import Path
-import sys
-from PIL import Image
-
-source, destination = map(Path, sys.argv[1:3])
-with Image.open(source) as image:
-    image.load()
-    image.convert("RGB").save(destination, format="PNG")
-with Image.open(destination) as image:
-    if image.format != "PNG" or image.width == 0 or image.height == 0:
-        raise SystemExit("ERROR: converted outline is not a valid PNG")
-PY
+CONVERT_PYTHON="${HELPER_PYTHON:?set HELPER_PYTHON in the parent analysis script}"
+"${CONVERT_PYTHON}" "${SKILL_DIR}/scripts/raster_png.py" ppm-to-png "${CAT_OUT}" "${PNG_TMP}"
+"${CONVERT_PYTHON}" "${SKILL_DIR}/scripts/raster_png.py" validate "${PNG_TMP}"
 
 if [[ ! -s "${PNG_TMP}" ]]; then
   echo "ERROR: outline PNG missing or empty: ${PNG_TMP}" >&2

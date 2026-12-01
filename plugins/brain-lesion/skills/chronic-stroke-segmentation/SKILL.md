@@ -6,13 +6,24 @@ description: >
   Invoke for "segment the old infarct", "chronic stroke mask", or an established
   chronic stroke. A generic segmentation request may route here only after
   lesion-identification marks it eligible. Do not use for acute stroke, WMH,
-  MS, haemorrhage, tumour, or an unresolved lesion type.
+  MS, haemorrhage, tumour, or an unresolved lesion type. Before reading image
+  contents, first invoke `data-integrity` unless a current report covers the
+  exact unchanged inputs. If unavailable, warn that integrity is NOT CHECKED and
+  carry that uncertainty into QC; do not claim the inputs passed an audit.
 ---
 
 # Chronic stroke segmentation
 
 This skill supplies task knowledge and the execution contract. SynthStroke is
 the default for compatible T1w input; LINDA is a documented fallback.
+
+**First, audit the input images.** Reuse a current `data-integrity` report for
+the exact unchanged T1w and any supplied T2w/FLAIR, or invoke `data-integrity`
+before inspecting image contents. Stop on FAIL; carry any WARNING into the
+segmentation and QC reports. Do not proceed while a reported integrity FAIL is
+unresolved. If the skill is unavailable, warn that integrity is NOT CHECKED and
+carry that uncertainty into QC. Reuse an audit only when it lists the exact
+paths and its recorded file sizes and modification times still match.
 
 ## 1. Check the imaging evidence
 
@@ -38,12 +49,15 @@ filesystem root, unrelated home directories, system or historic Slurm logs,
 other datasets, or unrelated datasets. If a required tool or provenance
 file is unavailable in that scope, report the limitation.
 
-On Neurodesk, do not read or compute from image files in the interactive shell.
-This includes preliminary integrity checks, header reads, voxel summaries, and
-debugging retries. Put those operations and segmentation in the retained,
-version-pinned Slurm script below; only resource/module discovery that does not
-open input images may happen before submission. Reuse a current integrity audit
-when the inputs are unchanged.
+Keep all image reads, integrity checks, voxel summaries, and segmentation in a
+retained, version-pinned analysis script. On Neurodesk, submit it to a working
+Slurm scheduler. In a pod without Slurm, run the retained script in the
+foreground within pod resource limits and capture command, tool versions,
+timestamps, exit code, stdout/stderr, and visible CPU/memory limits. Do not
+require `sbatch`, `squeue`, or `sacct` in pod mode. Reuse a current integrity
+audit when it covers these exact unchanged inputs; otherwise run
+`data-integrity` first. Only tool/runtime discovery that does not read input
+images may happen before the script runs.
 
 Require a 3D T1w image and accept coregistered T2w/FLAIR when available. Reuse a
 current `data-integrity` report when one exists; invoke that skill only when no
@@ -80,19 +94,34 @@ distinct output path for any alternate publication. Report if neither candidate
 is adequate. A failed, Borderline, or incomplete QC report means the associated
 mask is not approved for downstream use.
 
-Run and retain these discovery probes before writing Slurm directives:
+Run and retain discovery probes before execution. Use scheduler probes when a
+working Slurm scheduler exists. In a pod without Slurm, record that fact and
+inspect the pod's visible limits instead of probing host capacity.
 
 ```bash
 mkdir -p logs/tool-probes
 nvidia-smi >logs/tool-probes/00_nvidia-smi.log 2>&1 || true
-{
-  sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
-  sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
-  scontrol show partition
-} >logs/tool-probes/00_slurm_resources.log 2>&1
+if command -v sinfo >/dev/null 2>&1 && sinfo -h >/dev/null 2>&1; then
+  {
+    sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
+    sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
+    scontrol show partition
+  } >logs/tool-probes/00_slurm_resources.log 2>&1
+else
+  {
+    printf 'Slurm scheduler unavailable\n'
+    command -v nproc >/dev/null 2>&1 && nproc
+    for f in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max; do
+      test ! -r "$f" || { printf '%s: ' "$f"; cat "$f"; }
+    done
+  } >logs/tool-probes/00_runtime_limits.log 2>&1
+fi
 ```
 
 Use only a reference-documented method whose availability probe succeeds.
+On Neurodesk, confirm and load its pinned module. In a pod without Lmod, verify
+the installed executable's documented version and use that binary directly;
+do not include an unavailable `module load` command in the retained script.
 Record probe failure and consider another documented compatible tool. Exhausting
 the documented tools is a reportable failure; intensity thresholding,
 probability retuning, nonzero-input masks, and handwritten morphology are not
@@ -109,23 +138,33 @@ may have verified non-standard placement documented in their reference.
 ## 4. Execute and publish
 
 Put substantive work in a retained `src/analysis_<step>_chronic_stroke.sh`, pin
-the documented module, use a job-specific attempt directory, and submit through
-Slurm with resources fitting the live report. Require a captured job ID,
-`sacct` `COMPLETED` with `ExitCode 0:0`, inspected logs, and the exact documented
-candidate filename.
+the documented module on Neurodesk or verify the exact documented executable
+version in a pod, and use a job-specific attempt directory. With a working
+scheduler, submit there and retain job ID, final state/exit code, and logs. In
+a pod without Slurm, run the script in the foreground within the pod's actual
+resource limits and retain its exact command, tool versions, timestamps, exit
+code, stdout/stderr, and visible CPU/memory limits. Do not require scheduler
+accounting or invent a job ID in pod mode. If resources or the documented
+executable are unavailable, report the limitation; do not silently substitute
+an unvalidated method. In both modes, verify the documented candidate filename
+and expected outputs.
 
 Resolve this skill's installed directory before writing the script and store
 its absolute path in `SKILL_DIR`. Resolve `HELPER_PYTHON` with
 `command -v python3` before loading the neuroimaging module when using bundled
-helpers; do not rely on agent environment variables being passed to Slurm.
+helpers; do not rely on agent environment variables being passed to Slurm. The
+bundled grid-mapping and publication helpers use the pinned dependencies in
+`${SKILL_DIR}/python-requirements.txt`.
 
-Submit one job per selected method. Capture `JOB_ID=$(sbatch --parsable
-<script>)`, monitor that ID with `squeue -j "${JOB_ID}"`, and inspect it with
-`sacct -j "${JOB_ID}"`. Never run `sbatch --wait "${JOB_ID}"` (sbatch treats
-the ID as a script path). If a job fails, inspect its logs and resubmit only
-after correcting a demonstrated cause, using a new attempt directory.
+Use one attempt per selected method. In scheduler mode, capture
+`JOB_ID=$(sbatch --parsable <script>)`, monitor with `squeue -j "${JOB_ID}"`,
+and inspect with `sacct -j "${JOB_ID}"`. Never run `sbatch --wait
+"${JOB_ID}"` (sbatch treats the ID as a script path). In pod mode, execute
+`bash src/analysis_<step>_chronic_stroke.sh` in the foreground and preserve its
+logs and exit status. If execution fails, correct a demonstrated cause before
+retrying in a new attempt directory.
 
-Resolve the skill directory inside the retained Slurm script; it is not an
+Resolve the skill directory inside the retained analysis script; it is not an
 automatically defined shell variable:
 
 ```bash
@@ -134,6 +173,7 @@ SKILL_DIR="/absolute/path/to/chronic-stroke-segmentation" # Replace with the ins
 test -f "${SKILL_DIR}/scripts/publish_mask.py"
 HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 ```
 
 When a documented candidate differs from the requested grid, use the bundled
@@ -181,8 +221,9 @@ improvise an extractor command in this skill.
   mask is handed off with `segmentation_eligible: true` by
   `lesion-identification`. Do not use for acute stroke, WMH, haemorrhage,
   tumour, or unresolved lesion type.
-- Run image reads and neuroimaging tools inside the retained, pinned SLURM
-  script. Never create a mask by thresholding or editing the source image.
+- Run image reads and neuroimaging tools inside the retained, version-pinned
+  script using the available scheduler or foreground pod runtime. Never create
+  a mask by thresholding or editing the source image.
 - Preserve existing outputs unless replacement was explicitly authorized, and
   report unresolved lesion-size or modality limitations.
 - The publisher's 0.5–500 cm3 volume interval is a software contract, not a
