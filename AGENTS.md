@@ -17,6 +17,8 @@ This file is intentionally minimal. Read the relevant sibling file for the task 
   commits, terse messages).
 
 When editing or authoring a *skill*, also read that skill's own `SKILL.md` and any
-`AGENTS.md` it ships — skills target the **Neurodesk + Lmod + SLURM** environment and
-carry their own hard rules (e.g. never run neuroimaging tools directly; submit via SLURM
-with explicitly versioned `module load`).
+`AGENTS.md` it ships. Neurodesk + Lmod + SLURM is the primary target. Skills that
+support container/pod runtimes must state the fallback explicitly: keep work in a
+retained script, use the scheduler when available, and otherwise run in the
+foreground within enforced pod limits while recording command, versions, exit status,
+and logs. Never invent scheduler evidence or infer host resources from a pod.

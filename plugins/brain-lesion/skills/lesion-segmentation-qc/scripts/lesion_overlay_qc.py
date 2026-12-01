@@ -10,7 +10,7 @@ that both extent and boundary placement are visible at once.
 
 Usage: lesion_overlay_qc.py <anat.nii.gz> <lesion.nii.gz> <out.png> [--slices 9]
 
-Requires: numpy, nibabel, matplotlib.
+Requires: numpy and nibabel. PNG encoding uses the Python standard library.
 """
 import argparse
 import os
@@ -19,10 +19,7 @@ import tempfile
 
 import numpy as np
 import nibabel as nib
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.gridspec as gridspec
+import raster_png
 
 
 def load_ras(p):
@@ -43,6 +40,31 @@ def take(vol, axis, i):
     return vol[tuple(s)]
 
 
+def make_panel(anat_slice, lesion_slice, title, tile_w=168, tile_h=150):
+    gray = np.clip(anat_slice * 255, 0, 255).astype(np.uint8)
+    rgb = np.repeat(gray[:, :, None], 3, axis=2)
+    m = lesion_slice > 0.5
+    orange = np.array([255, 80, 0], dtype=np.float32)
+    rgb[m] = (rgb[m].astype(np.float32) * 0.55 + orange * 0.45).astype(np.uint8)
+    inside = m.copy()
+    inside[1:, :] &= m[:-1, :]
+    inside[:-1, :] &= m[1:, :]
+    inside[:, 1:] &= m[:, :-1]
+    inside[:, :-1] &= m[:, 1:]
+    rgb[m & ~inside] = (0, 255, 255)
+    fit_h = tile_h - 18
+    scale = min(tile_w / rgb.shape[1], fit_h / rgb.shape[0])
+    out_w = max(1, int(round(rgb.shape[1] * scale)))
+    out_h = max(1, int(round(rgb.shape[0] * scale)))
+    resized = raster_png.resize_nearest(rgb, out_h, out_w)
+    panel = np.zeros((tile_h, tile_w, 3), dtype=np.uint8)
+    raster_png.draw_text(panel, 4, 4, title[:18], scale=2)
+    y = 18 + (fit_h - out_h) // 2
+    x = (tile_w - out_w) // 2
+    panel[y:y + out_h, x:x + out_w] = resized
+    return panel
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("anat"); ap.add_argument("lesion"); ap.add_argument("out")
@@ -61,32 +83,20 @@ def main():
 
     a = clip(anat)
     n = args.slices
-    fig = plt.figure(figsize=(n * 1.6, 3 * 1.9))
-    fig.patch.set_facecolor("black")
-    gs = gridspec.GridSpec(3, n, figure=fig, hspace=0.04, wspace=0.04)
-
-    for row, (axis, label) in enumerate([(2, "Axial"), (1, "Coronal"), (0, "Sagittal")]):
+    tile_w, tile_h, gap = 168, 150, 3
+    canvas = np.zeros((3 * tile_h + 2 * gap, n * tile_w + (n - 1) * gap, 3), dtype=np.uint8)
+    row_indices = []
+    for row, (axis, label) in enumerate([(2, "AXIAL"), (1, "CORONAL"), (0, "SAGITTAL")]):
         # rank slices by how much lesion they carry, then show them in
         # anatomical order so the montage still reads as a sweep
         per = m.sum(axis=tuple(i for i in range(3) if i != axis))
         idx = np.sort(np.argsort(per)[::-1][:n])
+        row_indices.append([int(i) for i in idx])
         for col, i in enumerate(idx):
-            ax = fig.add_subplot(gs[row, col])
             a_sl, m_sl = np.rot90(take(a, axis, int(i))), np.rot90(take(m, axis, int(i)))
-            ax.imshow(a_sl, cmap="gray", interpolation="nearest")
-            ax.imshow(np.ma.masked_where(m_sl == 0, m_sl), cmap="autumn",
-                      vmin=0, vmax=1, alpha=0.45, interpolation="nearest")
-            if m_sl.any():
-                ax.contour(m_sl, levels=[0.5], colors=["#00ffff"], linewidths=0.6)
-            ax.axis("off")
-            ax.set_title(f"{int(i)}", color="white", fontsize=5, pad=1)
-            if col == 0:
-                ax.text(-0.08, 0.5, label, color="white", fontsize=8, rotation=90,
-                        va="center", ha="center", transform=ax.transAxes)
-
-    fig.suptitle(f"Lesion QC  |  {Path(args.lesion).name}  |  {vol:.2f} cm3  |  "
-                 "slices with greatest lesion burden",
-                 color="white", fontsize=9, y=0.99)
+            panel = make_panel(a_sl, m_sl, f"{label if col == 0 else ''} {int(i)}")
+            y0, x0 = row * (tile_h + gap), col * (tile_w + gap)
+            canvas[y0:y0 + tile_h, x0:x0 + tile_w] = panel
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)
     if output.exists():
@@ -97,12 +107,12 @@ def main():
     temporary = Path(handle.name)
     handle.close()
     try:
-        plt.savefig(temporary, dpi=150, bbox_inches="tight", facecolor="black", pad_inches=0.1)
+        raster_png.write_png(temporary, canvas)
         os.replace(temporary, output)
     finally:
         temporary.unlink(missing_ok=True)
-    plt.close(fig)
     print(f"Lesion QC overlay saved: {output}  ({vol:.2f} cm3)")
+    print(f"Panel rows are axial, coronal, sagittal; sampled indices: {row_indices}")
 
 
 if __name__ == "__main__":

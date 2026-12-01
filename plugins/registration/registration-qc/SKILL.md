@@ -3,7 +3,7 @@ name: registration-qc
 description: >
   Quality-control a completed image registration and return a structured verdict —
   PASS / BORDERLINE / FAIL, each at HIGH / MEDIUM / LOW confidence — grounded in
-  tool-computed metrics and generated visuals rather than guesswork. Use whenever
+  tool metrics and visuals. Use whenever
   the user wants to check, validate, QC, score, or decide whether to trust a
   registration/normalization/alignment: "did this registration work", "QC these
   warps", "is this aligned to MNI correctly", "check my coregistration", "score
@@ -12,8 +12,9 @@ description: >
   similarity metrics, Jacobian-determinant regularity, and label/tissue overlap with
   validated tools (ANTs MeasureImageSimilarity, CreateJacobianDeterminantImage,
   LabelOverlapMeasures, c3d, FSL), renders overlay/checkerboard/edge/mosaic visuals,
-  and applies an explicit rubric to emit a defensible verdict. ALWAYS compute
-  metrics and render visuals with tools before writing custom Python.
+  and applies a rubric for the verdict. Compute metrics and render visuals with
+  tools. Invoke
+  `data-integrity` first unless a current audit covers these exact inputs.
 ---
 
 # Registration QC (evidence-based verdict)
@@ -37,6 +38,11 @@ So QC combines **four independent lines of evidence** and reads the *agreement a
 
 ## Step 1 — Establish what you can measure
 
+Before reading image contents, reuse a current `data-integrity` report covering
+the exact unchanged fixed, moving, warped, label, and mask inputs, or invoke
+`data-integrity` on them. Stop if it reports FAIL and carry any warnings into
+the QC report. This preflight does not replace registration QC.
+
 QC quality is capped by available evidence. Inventory inputs first:
 
 | Available | Enables |
@@ -57,7 +63,13 @@ A ready-to-run orchestrator lives in `scripts/` and is the preferred way to run 
 
 Both take `--fixed --moving-warped --outdir --subject` and optional `--warp` (Jacobian), `--moving-labels --ref-labels` (Dice; both in target space), `--mask`, `--mode same|cross`. Keep the script as the reproducibility record. Run the metrics by hand (below) only when you need a step the orchestrator doesn't cover.
 
-Load modules (`module load ants/2.6.0 fsl/6.0.7.16 convert3d`) and run the metrics in `references/metrics.md`. Priority order:
+On Neurodesk, load pinned modules (for example,
+`module load ants/2.6.0 fsl/6.0.7.16 convert3d`) and run the metrics in
+`references/metrics.md`. In a pod without Lmod or a scheduler, use
+`registration_qc.py` in the foreground when its documented metric/rendering
+binaries are installed at the expected versions; retain the command, versions,
+timestamps, exit status, and logs. Report unavailable metrics or visuals instead
+of requiring `sbatch` or inventing scheduler accounting. Use this priority order:
 
 1. **Jacobian determinant** (if a warp exists) — `CreateJacobianDeterminantImage`. Report: fraction of voxels ≤ 0 (folding), min/max, and SD of log-Jacobian. **Any negative Jacobian is a hard red flag.**
 2. **Similarity** — `MeasureImageSimilarity` (Mattes MI / NMI for cross-modal, CC for same-modal) between fixed and warped-moving, inside the fixed brain mask.
@@ -139,7 +151,13 @@ State the *reason* in plain terms (e.g. "folding in the right temporal lobe", "v
 So AI and human ratings can be compared, write a blank copy of `references/human-verification-form.md` next to the report, using the **same criterion labels word-for-word**. Share a single timestamp across the report, the saved visuals, and the human form so the three pair unambiguously (e.g. `sub-04_syn_<TIMESTAMP>_{qc.png,ai_eval.md,human_eval.md}`). Tell the user to review the visuals, fill in the human form, and that agreement can then be scored criterion-by-criterion.
 
 ## When Python is acceptable (glue only)
-After tools have produced metrics and visuals, use Python to: parse logs/CSVs, aggregate across subjects, compute cohort distributions and z-scores for outlier detection, and render the summary table/plots (`pandas`, `matplotlib`). Do **not** compute the core metrics (Dice, MI, Jacobian) in Python — call the validated binaries in `references/metrics.md`. Assembling the multi-panel figure from already-generated PNGs (nibabel + matplotlib) is fine.
+After tools have produced metrics and visuals, use the bundled orchestrator to
+parse logs/CSVs, aggregate cohort distributions, compute outlier scores, and
+write the report/table. Core metrics and visuals come from the validated
+executables in `references/metrics.md` and `references/visual-qc.md`. The
+orchestrator and required QC views do not depend on Matplotlib or Pillow; keep
+the individual tool-generated PNGs and `slicesdir` HTML for review. Do **not**
+compute Dice, MI, or Jacobians in Python.
 
 ## Constraints
 - Folding (any Jacobian determinant ≤ 0) can never receive an overall PASS — it is a topology violation, not an aesthetic one.

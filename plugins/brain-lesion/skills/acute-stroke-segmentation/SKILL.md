@@ -6,13 +6,19 @@ description: >
   acute infarct", "acute stroke mask", or an established acute ischaemic stroke.
   A generic segmentation request may route here only after lesion-identification
   marks it eligible. Do not use for chronic stroke, WMH, MS, haemorrhage, tumour,
-  or an unresolved lesion type.
+  or an unresolved lesion type. Before reading image contents, first invoke
+  `data-integrity` unless a current report covers the exact unchanged inputs.
 ---
 
 # Acute ischaemic stroke segmentation
 
 This skill supplies task knowledge and the execution contract. Select a
 compatible documented method based on its evidence, inputs, and availability.
+
+**First, audit the input images.** Reuse a current `data-integrity` report for
+the exact unchanged DWI, ADC, and any supplied FLAIR, or invoke `data-integrity`
+before inspecting image contents. Stop on FAIL; carry any WARNING into the
+segmentation and QC reports. Do not proceed while input integrity is unknown.
 
 ## 1. Check the imaging evidence
 
@@ -33,12 +39,15 @@ filesystem root, unrelated home directories, system or historic Slurm logs,
 other datasets, or unrelated datasets. If a required tool or provenance
 file is unavailable in that scope, report the limitation.
 
-On Neurodesk, do not read or compute from image files in the interactive shell.
-This includes preliminary integrity checks, header reads, voxel summaries, and
-debugging retries. Put those operations and segmentation in the retained,
-version-pinned Slurm script below; only resource/module discovery that does not
-open input images may happen before submission. Reuse a current integrity audit
-when the inputs are unchanged.
+Keep all image reads, integrity checks, voxel summaries, and segmentation in a
+retained, version-pinned analysis script. On Neurodesk, submit it to a working
+Slurm scheduler. In a pod without Slurm, run the retained script in the
+foreground within pod resource limits and capture command, tool versions,
+timestamps, exit code, stdout/stderr, and visible CPU/memory limits. Do not
+require `sbatch`, `squeue`, or `sacct` in pod mode. Reuse a current integrity
+audit when it covers these exact unchanged inputs; otherwise run
+`data-integrity` first. Only tool/runtime discovery that does not read input
+images may happen before the script runs.
 
 Require 3D DWI and ADC; accept FLAIR when available. Reuse a current
 `data-integrity` report when one exists; invoke that skill only when no current
@@ -56,23 +65,38 @@ Use the available modalities and task constraints to identify plausible
 methods, then read only those method references. Read another candidate
 reference only when it could change the choice. Do not load unrelated tool
 references or other skills' QC and extraction references during initial
-selection. Compare documented compatibility, GPU/CPU availability, live Slurm
-capacity, expected runtime, and output grid. The references do not rank tools.
+selection. Compare documented compatibility, GPU/CPU availability, available
+execution capacity, expected runtime, and output grid. The references do not rank tools.
 Record the reason for the selected compatible tool in one line.
 
-Run and retain these discovery probes before writing Slurm directives:
+Run and retain discovery probes before execution. Use scheduler probes when a
+working Slurm scheduler exists. In a pod without Slurm, record that fact and
+inspect the pod's visible limits instead of probing host capacity.
 
 ```bash
 mkdir -p logs/tool-probes
 nvidia-smi >logs/tool-probes/00_nvidia-smi.log 2>&1 || true
-{
-  sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
-  sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
-  scontrol show partition
-} >logs/tool-probes/00_slurm_resources.log 2>&1
+if command -v sinfo >/dev/null 2>&1 && sinfo -h >/dev/null 2>&1; then
+  {
+    sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
+    sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
+    scontrol show partition
+  } >logs/tool-probes/00_slurm_resources.log 2>&1
+else
+  {
+    printf 'Slurm scheduler unavailable\n'
+    command -v nproc >/dev/null 2>&1 && nproc
+    for f in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max; do
+      test ! -r "$f" || { printf '%s: ' "$f"; cat "$f"; }
+    done
+  } >logs/tool-probes/00_runtime_limits.log 2>&1
+fi
 ```
 
 Use only a reference-documented method whose availability probe succeeds.
+On Neurodesk, confirm and load its pinned module. In a pod without Lmod, verify
+the installed executable's documented version and use that binary directly;
+do not include an unavailable `module load` command in the retained script.
 Record probe failure and consider another documented compatible tool. Exhausting
 the documented tools is a reportable failure; intensity thresholding, nonzero
 input masks, and handwritten morphology are not substitutes.
@@ -89,23 +113,31 @@ candidate until the publisher accepts it.
 ## 4. Execute and publish
 
 Put substantive work in a retained `src/analysis_<step>_acute_stroke.sh`, pin
-the documented module, use a job-specific attempt directory, and submit through
-Slurm with resources fitting the live report. Require a captured job ID,
-`sacct` `COMPLETED` with `ExitCode 0:0`, inspected logs, and the exact documented
-candidate filename.
+the documented module on Neurodesk or verify the exact documented executable
+version in a pod, and use a job-specific attempt directory. With a working
+scheduler, submit there and retain job ID, final state/exit code, and logs. In
+a pod without Slurm, run the script in the foreground within the pod's actual
+resource limits and retain its exact command, tool versions, timestamps, exit
+code, stdout/stderr, and visible CPU/memory limits. Do not require scheduler
+accounting or invent a job ID in pod mode. If resources or the documented
+executable are unavailable, report the limitation; do not silently substitute
+an unvalidated CPU/GPU method. In both modes, verify the documented candidate
+filename and expected outputs.
 
 Resolve this skill's installed directory before writing the script and store
 its absolute path in `SKILL_DIR`. Resolve `HELPER_PYTHON` with
 `command -v python3` before loading the neuroimaging module when using bundled
 helpers; do not rely on agent environment variables being passed to Slurm.
 
-Submit one job per selected method. Capture `JOB_ID=$(sbatch --parsable
-<script>)`, monitor that ID with `squeue -j "${JOB_ID}"`, and inspect it with
-`sacct -j "${JOB_ID}"`. Never run `sbatch --wait "${JOB_ID}"` (sbatch treats
-the ID as a script path). If a job fails, inspect its logs and resubmit only
-after correcting a demonstrated cause, using a new attempt directory.
+Use one attempt per selected method. In scheduler mode, capture
+`JOB_ID=$(sbatch --parsable <script>)`, monitor with `squeue -j "${JOB_ID}"`,
+and inspect with `sacct -j "${JOB_ID}"`. Never run `sbatch --wait
+"${JOB_ID}"` (sbatch treats the ID as a script path). In pod mode, execute
+`bash src/analysis_<step>_acute_stroke.sh` in the foreground and preserve its
+logs and exit status. If execution fails, correct a demonstrated cause before
+retrying in a new attempt directory.
 
-Resolve the skill directory in the retained Slurm script; `SKILL_DIR` is not an
+Resolve the skill directory in the retained analysis script; `SKILL_DIR` is not an
 automatically defined shell variable:
 
 ```bash
@@ -176,8 +208,9 @@ independent reference comparison.
 - The publisher's 0.5–500 cm3 volume interval is a software contract, not a
   clinical range. Report candidates outside it without inflating or clipping
   the mask.
-- Run image reads and neuroimaging tools inside the retained, pinned SLURM
-  script. Never use hand-thresholded masks as a substitute.
+- Run image reads and neuroimaging tools inside the retained, version-pinned
+  script using the available scheduler or foreground pod runtime. Never use
+  hand-thresholded masks as a substitute.
 - Preserve existing outputs unless replacement was explicitly authorized. Do
   not claim full validation when boundary review or an independent reference
   comparison is absent.

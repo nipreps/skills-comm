@@ -4,13 +4,20 @@ description: >
   Perform adult brain extraction or skull stripping and publish a
   publication-gated whole-brain MRI mask. Invoke on "skull strip", "brain extraction", "remove
   skull", "brain mask", "whole brain mask", or a request to isolate brain
-  tissue for downstream analysis.
+  tissue for downstream analysis. Before extracting, invoke `data-integrity`
+  unless a current audit already covers the exact unchanged input files.
 ---
 
 # Brain extraction
 
 This skill supplies anatomical task knowledge and the execution/publication
 contract. Tool references are neutral capability sheets, not a preferred order.
+
+**First, audit the inputs.** Before inspecting image content, reuse a current
+`data-integrity` report that covers the exact unchanged extraction image and
+reference grid, or invoke `data-integrity` on them. Stop if it reports FAIL;
+carry any WARNING into the extraction and QC reports. Do not begin skull
+stripping while input integrity is unknown.
 
 ## 1. Check the anatomical target
 
@@ -26,6 +33,9 @@ wrong through scalp inclusion, clipped cortex, an inferior leak, or selection
 of an intensity-valued “brain image” instead of the mask output.
 
 ## 2. Establish the input and output contract
+
+Confirm that the audit covers both the extraction image and any separate
+reference-grid image. A filename/header inventory alone does not replace it.
 
 The bundled publisher accepts adult brain masks of 900–1900 cm3 and has no
 override. If the input is paediatric, neonatal, rodent, markedly atrophic, or

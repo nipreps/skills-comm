@@ -7,7 +7,8 @@ description: >
   lesion". The generic lesion-segmentation router invokes this skill before
   pathology-specific segmentation when lesion type is not established. Do not
   invoke merely to reconfirm an explicitly stated acute stroke, chronic stroke,
-  or WMH task.
+  or WMH task. Before reading image contents, first invoke `data-integrity`
+  unless a current report covers the exact unchanged inputs.
 metadata:
   short-description: Identify lesion type before segmenting
 ---
@@ -23,6 +24,12 @@ uses vision when it exists. It also has to work without it, because a text-only
 model that guesses lesion type from a filename is the worst case of all. The
 bypass is measurement: lesion types differ in ways that are quantifiable, not
 merely visible.
+
+**First, audit the supplied images.** Reuse a current `data-integrity` report
+that covers the exact unchanged files, or invoke `data-integrity` before
+reading image contents. Stop on FAIL; carry WARNING or NOT CHECKED results into
+the confidence and completeness statements. Do not perform the sequence/header
+inventory below before this gate.
 
 | Lesion type | Measurable signature |
 |---|---|

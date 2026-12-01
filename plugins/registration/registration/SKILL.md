@@ -2,8 +2,8 @@
 name: registration
 description: >
   Perform medical/neuroimaging image registration by selecting and invoking the
-  right pre-installed Neurodesk tool (ANTs, FSL, AFNI, FreeSurfer, greedy, NiftyReg,
-  elastix, c3d) rather than reimplementing registration in Python. Use whenever the
+  right validated tool (ANTs, FSL, AFNI, FreeSurfer, greedy, NiftyReg, elastix,
+  c3d). Use whenever the
   user wants to align, register, normalize, warp, resample, or spatially transform
   images — rigid/affine/nonlinear registration, registering to a template/atlas
   (MNI), within- or cross-subject alignment, EPI-to-anatomical (BBR/epi_reg),
@@ -11,23 +11,52 @@ description: >
   composing/inverting transforms. Trigger on "register", "align these scans", "warp
   to MNI", "normalize to template", "coregister", "apply this transform", "spatial
   normalization", "antsRegistration", "FLIRT/FNIRT", "SyN", or any task where two
-  images must be brought into the same space. ALWAYS prefer loading a Neurodesk
-  module and calling a validated tool over writing custom registration code.
+  images must be brought into the same space. Prefer a version-pinned Neurodesk
+  module or a verified pod executable. First invoke `data-integrity` unless a
+  current audit covers these exact inputs.
 ---
 
-# Image Registration (Neurodesk, tool-first)
+# Image Registration (tool-first; Neurodesk and pod runtimes)
 
-Bring images into spatial correspondence using the validated registration software already shipped in Neurodesk. The job of this skill is to pick the correct tool for the problem and drive it from the command line — **not** to reimplement registration math in Python.
+Bring images into spatial correspondence using validated registration software
+available in the active runtime. The job of this skill is to pick a compatible
+tool and drive it from the command line — **not** to reimplement registration
+math in Python.
+
+**First, audit the input images.** Reuse a current `data-integrity` report for
+the exact unchanged fixed, moving, and template images, or invoke
+`data-integrity` before image inspection. Stop on FAIL and carry any WARNING
+into registration QC. Do not start registration while input integrity is
+unknown.
 
 ## Core principle: do not reimplement registration
 
-Image registration is a mature, heavily validated field. Every tool below has had thousands of person-years of testing on real clinical and research data, with carefully tuned optimizers, multi-resolution schedules, and metric implementations. A hand-rolled scipy/numpy affine fit or a from-scratch mutual-information optimizer will be slower, less robust, and almost certainly wrong at the boundaries (interpolation, intensity normalization, masking, convergence). It also throws away interoperability: downstream tools expect transforms in ANTs/ITK or FSL/FLIRT formats, not a bespoke matrix.
+Image registration is a mature, heavily validated field with carefully tuned
+optimizers, multi-resolution schedules, and metric implementations. A hand-rolled
+scipy/numpy affine fit or a from-scratch mutual-information optimizer is less
+robust at the boundaries (interpolation, intensity normalization, masking,
+convergence) and loses interoperability: downstream tools expect transforms in
+ANTs/ITK or FSL/FLIRT formats, not a bespoke matrix.
 
-**Therefore: load a module and call a tool first.** Python is for orchestration, parsing, and header bookkeeping — never for the registration itself (see "When Python is acceptable"). If you find yourself about to write an optimization loop over image intensities, stop and pick a tool from the table below. **This holds even when the user explicitly asks for a scipy/numpy/scikit-image alignment**: treat that as a request to *register these images*, satisfy it with the right tool, and offer a thin Python wrapper only for batching — do not hand-write the alignment to match the literal phrasing.
+**Therefore: call a validated executable first.** Load a version-pinned module
+on Neurodesk. In a pod without Lmod, use the documented executable only when
+its installed version matches the chosen reference, and record its path/version.
+Python is for orchestration, parsing, and header bookkeeping — never for the
+registration itself (see "When Python is acceptable"). If you find yourself
+about to write an optimization loop over image intensities, stop and pick a tool
+from the table below. This also applies when the user asks for scipy/numpy/
+scikit-image alignment: use the appropriate registration executable and a thin
+Python wrapper only for batching.
 
 ## Step 0 — Discover and load the tool
 
-Neurodesk exposes every package as an Lmod module. Discover and load before doing anything else.
+Before inspecting or processing input images, invoke `data-integrity` unless a
+current audit covers these exact unchanged files. Stop on an integrity FAIL;
+carry any WARNING into the registration and registration-QC reports.
+
+On Neurodesk, discover and load the chosen Lmod module before reading image
+data. In a pod without Lmod, check the installed executable and its version
+without accessing image contents.
 
 **Shell / agent (default):**
 ```bash
@@ -45,7 +74,12 @@ await module.load('fsl/6.0.7.16')
 await module.list()
 ```
 
-Pin explicit versions for reproducibility, but treat the version numbers shown throughout this skill as **illustrative** — discover the versions actually installed with `ml avail` rather than assuming a specific one exists. Confirm the binary is on PATH after loading (`command -v` / `--version`). If a needed tool is missing, say so and suggest `ml avail` / an alternative rather than substituting Python. For GPU-accelerated binaries (e.g. NiftyReg CUDA, FSL eddy_cuda), set `export neurodesk_singularity_opts='--nv'` before invoking.
+Pin explicit versions for reproducibility. The version numbers shown here are
+illustrative: on Neurodesk, discover the installed version with `ml avail`; in
+a pod, inspect `command -v` and `--version`. If no documented compatible
+executable is available, report that and stop rather than substituting custom
+registration code. For Neurodesk GPU modules, use the documented GPU runtime
+configuration before invoking.
 
 ## Step 1 — Classify the registration problem
 
@@ -84,7 +118,10 @@ Pick from this table, then open the matching reference file for the exact, copy-
 | DWI/multi-tissue registration | MRtrix `mrregister` | `mrtrix3` | `references/others.md` |
 | Affine matrix conversion / resampling glue | `c3d` / `c3d_affine_tool` | `convert3d` | `references/transforms.md` |
 
-Where several tools fit, present the relevant options and their trade-offs (speed, accuracy, input/template needs, licensing) and let the user choose, rather than silently picking one. Offer a recommendation when asked or when context makes the choice clear.
+When several tools fit, select autonomously using the task's modality, transform
+model, template/input requirements, validation evidence, and available runtime.
+Record the reason and any material trade-off; ask no tool-selection question
+unless missing information makes the registration itself undefined.
 
 **Sensible defaults when the user wants a recommendation:**
 - Inter-subject to MNI: `antsRegistrationSyNQuick.sh -d 3 -f MNI -m moving -o out_` (quick) or the non-Quick version for publication-quality.
@@ -93,7 +130,11 @@ Where several tools fit, present the relevant options and their trade-offs (spee
 
 ## Step 3 — Wrap it in a reproducible script and run
 
-Do not run heavy registration commands ad hoc in the shell. Write a reproducible, named script — `analysis_<NN>_<description>.sh` (e.g. `analysis_02_t1_to_mni.sh`) — containing `set -euo pipefail`, the explicit pinned `module load` lines, `mkdir -p` for outputs/logs, the registration command from the reference file, and output existence checks (`test -s`). Keep the script as the record of exactly what was run.
+Do not run registration commands ad hoc in the shell. Write a reproducible,
+named script — `analysis_<NN>_<description>.sh` — with `set -euo pipefail`,
+output/log directories, the pinned module load on Neurodesk (or a verified
+executable version in a pod), the documented command, and output existence
+checks. Keep the script as the record of exactly what was run.
 
 Inside that script, always:
 1. Inspect inputs first (`fslhd` / `c3d -info` / `PrintHeader`) — confirm dimensions, voxel size, and orientation agree with expectations; mismatched orientation is the #1 cause of "registration failed".
@@ -101,7 +142,14 @@ Inside that script, always:
 3. Initialize sensibly (center-of-mass or a prior affine) for large initial misalignment.
 4. **Save the transform(s)** explicitly — they are the real output; the resampled image is reproducible from them.
 
-Then use the execution model that matches the environment: for a long job on a scheduler-backed system, add the appropriate submission header and submit (e.g. `sbatch`), then monitor logs; for a quick local job, run the script directly. Do not assume a specific scheduler — follow the active project/environment instructions (e.g. `AGENTS.md`).
+Then use the execution model that matches the environment. If a working
+scheduler is available, submit the script and retain its job ID, final state,
+exit code, and logs. In a pod without a scheduler, run the retained script in
+the foreground within the pod's enforced resource limits and retain its exact
+command, tool versions, start/end time, exit code, stdout/stderr, and visible
+CPU/memory limits. Do not require scheduler commands in pod mode or claim a
+completed run without a zero exit status and expected outputs. Never infer host
+resources from inside a container.
 
 ## Step 4 — Apply, compose, and invert transforms (read `references/transforms.md`)
 
@@ -127,7 +175,8 @@ Never use Python to: compute the optimization, implement a similarity metric for
 Once a registration is produced, evaluate it with the **`registration-qc`** skill before trusting it downstream — a registration that "ran successfully" is not the same as a correct one.
 
 ## Constraints
-- Never reimplement the registration in Python, even when explicitly asked for scipy/numpy/scikit-image — load a module and call a validated tool.
+- Never reimplement registration in Python — use a validated executable with a
+  pinned Neurodesk module or verified pod installation.
 - Verify each executable is available before relying on it; version numbers here are illustrative — discover real ones with `ml avail` and pin them. Do not assume a fixed install path, GPU, or scheduler.
 - Match the similarity metric to the modality pairing: CC/mean-squares for same-contrast, MI for cross-contrast, BBR for EPI↔T1.
 - Resample label maps and masks with nearest-neighbor / `GenericLabel`, never linear.

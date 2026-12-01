@@ -9,7 +9,9 @@ description: >
   "extract time series", "atlas-based connectivity", or "generate connectomes".
   Also invoke when the user mentions rs-fMRI combined with any atlas name
   (Schaefer, Harvard-Oxford, AAL, DiFuMo, etc.) or when they need to
-  preprocess raw BOLD for connectivity analysis without a full pipeline.
+  preprocess raw BOLD for connectivity analysis without a full pipeline. Before
+  reading image contents, first invoke `data-integrity` unless a current report
+  covers the exact unchanged inputs.
 ---
 
 # FC Matrix Generation
@@ -42,6 +44,12 @@ sub-*/func/*_bold.nii.gz
 
 **Deduplicate by absolute path** — two different glob patterns can match the
 same file on disk. Track resolved paths in a set and skip duplicates.
+
+**Before reading image contents, run `data-integrity`** on the exact BOLD
+images and sidecars that will be used, unless a current report already covers
+those unchanged files. Stop on FAIL and carry warnings into the dataset
+catalog. A missing sidecar is a reported warning/default, not a reason to
+bypass the integrity audit.
 
 **Report what was found by dataset immediately**, showing counts and which files
 have JSON sidecars vs which don't.
@@ -137,7 +145,16 @@ For each subject, record in the summary:
 
 ### 5. Run or submit
 
-If a scheduler is available (SLURM, PBS, etc.), write a companion `.sh` wrapper with appropriate resource requests. Otherwise run the Python script directly.
+Detect whether a working scheduler is available. If SLURM, PBS, or another
+scheduler is available, submit a companion `.sh` wrapper with suitable resource
+requests and retain its job ID, final state, exit code, and logs. In a pod
+without a scheduler, run the retained wrapper in the foreground and within the
+pod's actual CPU/memory limits. Capture the exact command, tool versions,
+start/end times, exit status, stdout/stderr, and visible resource limits; do
+not require `sbatch`, `sacct`, or scheduler job IDs. Do not infer host memory
+from container-visible totals. If the dataset will exceed pod limits, process
+only a documented safe batch or report that the runtime is insufficient; do
+not start an unbounded local job.
 
 See `references/nilearn-extraction.md` for detailed implementation patterns.
 
