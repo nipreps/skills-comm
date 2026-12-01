@@ -18,6 +18,11 @@ Save to `qc/<prefix>_<tool>_<timestamp>_ai_eval.md`.
 **Metrics JSON:** <metrics json path>
 **AFNI outline PNG:** <outline png path>
 **Mosaic PNG:** <mosaic png path, or "not generated">
+**Input integrity:** <PASS | WARNING | FAIL | NOT CHECKED> — <audit report path and concise evidence>
+
+Use `NOT CHECKED` only when QC stops before metrics because the required audit
+could not run; do not emit a QC verdict in that case. A FAIL audit also stops
+QC and must be reported as a blocker.
 
 **Evidence basis:** <numeric-only | numeric + visual>
 **Vision available:** <yes | no>

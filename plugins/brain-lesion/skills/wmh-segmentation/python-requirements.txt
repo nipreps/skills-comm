@@ -1,0 +1,4 @@
+# Dependencies for the bundled NIfTI grid-mapping and mask-publication helpers.
+nibabel==5.4.2
+numpy==2.5.4
+scipy==1.18.1

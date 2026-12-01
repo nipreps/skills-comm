@@ -57,11 +57,66 @@ def write_png(path: str | Path, rgb) -> None:
 
 def validate_png(path: str | Path) -> tuple[int, int]:
     data = Path(path).read_bytes()
-    if len(data) < 33 or data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
-        raise ValueError(f"not a valid PNG: {path}")
-    width, height = struct.unpack(">II", data[16:24])
-    if width == 0 or height == 0:
-        raise ValueError(f"PNG has empty dimensions: {path}")
+    signature = b"\x89PNG\r\n\x1a\n"
+    if not data.startswith(signature):
+        raise ValueError(f"not a PNG: {path}")
+    pos = len(signature)
+    width = height = None
+    idat_parts = []
+    saw_idat = idat_closed = saw_iend = False
+    while pos < len(data):
+        if pos + 12 > len(data):
+            raise ValueError(f"truncated PNG chunk header: {path}")
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        tag = data[pos + 4:pos + 8]
+        end = pos + 12 + length
+        if end > len(data):
+            raise ValueError(f"truncated PNG chunk {tag!r}: {path}")
+        payload = data[pos + 8:pos + 8 + length]
+        expected_crc = struct.unpack(">I", data[pos + 8 + length:end])[0]
+        if (binascii.crc32(tag + payload) & 0xFFFFFFFF) != expected_crc:
+            raise ValueError(f"bad PNG CRC in {tag.decode('ascii', 'replace')}: {path}")
+        if width is None:
+            if tag != b"IHDR" or length != 13:
+                raise ValueError(f"PNG must begin with a 13-byte IHDR: {path}")
+            width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", payload)
+            if width < 1 or height < 1:
+                raise ValueError(f"PNG has empty dimensions: {path}")
+            if (depth, color, compression, filtering, interlace) != (8, 2, 0, 0, 0):
+                raise ValueError(f"PNG is not non-interlaced 8-bit RGB: {path}")
+        elif tag == b"IHDR":
+            raise ValueError(f"PNG has duplicate IHDR: {path}")
+        if tag == b"IDAT":
+            if idat_closed:
+                raise ValueError(f"PNG IDAT chunks are not consecutive: {path}")
+            saw_idat = True
+            idat_parts.append(payload)
+        elif saw_idat and tag != b"IEND":
+            idat_closed = True
+        if tag[:1].isupper() and tag not in {b"IHDR", b"PLTE", b"IDAT", b"IEND"}:
+            raise ValueError(f"unsupported critical PNG chunk {tag!r}: {path}")
+        if tag == b"IEND":
+            if length != 0 or not saw_idat:
+                raise ValueError(f"invalid PNG IEND or missing IDAT: {path}")
+            saw_iend = True
+            if end != len(data):
+                raise ValueError(f"trailing bytes after PNG IEND: {path}")
+            break
+        pos = end
+    if width is None or not saw_iend:
+        raise ValueError(f"PNG is missing IHDR, IDAT, or IEND: {path}")
+    try:
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(b"".join(idat_parts)) + decoder.flush()
+    except zlib.error as exc:
+        raise ValueError(f"invalid PNG image data: {path}: {exc}") from exc
+    if not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+        raise ValueError(f"invalid or trailing compressed PNG image data: {path}")
+    stride = 1 + width * 3
+    if len(raw) != height * stride:
+        raise ValueError(f"PNG image data length does not match dimensions: {path}")
+    if any(raw[row * stride] > 4 for row in range(height)):
+        raise ValueError(f"invalid PNG row filter: {path}")
     return width, height
 
 

@@ -36,7 +36,10 @@ where a correct boundary also sits. Report it as UNVERIFIED rather than guessing
 
 1. Reuse a current `data-integrity` audit for the exact unchanged files, or
    invoke `data-integrity` before image reads. Stop if it reports FAIL and
-   carry any WARNING into this QC report.
+   carry any WARNING into this QC report. Reuse an audit only when its input
+   inventory names these exact paths and its recorded file sizes and modification
+   times still match; otherwise rerun it. If `data-integrity` is unavailable,
+   stop and report the required `neuroimaging-integrity` plugin dependency.
 2. Identify the anatomical image and brain mask.
 3. Run the numeric battery and save `metrics.json`.
 4. Render the AFNI outline PNG for human review.

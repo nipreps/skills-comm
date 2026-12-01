@@ -143,7 +143,11 @@ order, and safe handling of parser failures.
 Write a concise audit with one status for each relevant check: PASS, FAIL,
 WARNING, or NOT CHECKED. Include evidence (counts, hashes or mismatch paths,
 UIDs where safe, dimensions, spacing, affine comparison), the expected source,
-tools and versions, and limitations.
+tools and versions, and limitations. List the exact resolved input paths and,
+for each file, its byte size and modification time at audit time. Include a
+cryptographic hash when one was computed. Downstream skills may reuse the audit
+only when their exact inputs appear in this inventory and current file sizes
+and modification times match; otherwise they must rerun the audit.
 
 When the request asks whether a dataset or series is complete, also give an
 overall status that reflects completeness. Do not let a PASS for one internal

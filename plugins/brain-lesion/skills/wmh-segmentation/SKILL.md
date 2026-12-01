@@ -8,6 +8,8 @@ description: >
   marks it eligible. Do not use for MS, stroke, haemorrhage, tumour, or an
   unresolved lesion type. Before reading image contents, first invoke
   `data-integrity` unless a current report covers the exact unchanged inputs.
+  Stop and report the required `neuroimaging-integrity` plugin if the skill is
+  unavailable; never bypass the audit.
 ---
 
 # White matter hyperintensity segmentation
@@ -20,6 +22,9 @@ vascular/age-related WMH over an MS-trained transfer model.
 the exact unchanged FLAIR and any supplied T1w, or invoke `data-integrity`
 before inspecting image contents. Stop on FAIL; carry any WARNING into the
 segmentation and QC reports. Do not proceed while input integrity is unknown.
+If the skill is unavailable, stop and report the required
+`neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
+the exact paths and its recorded file sizes and modification times still match.
 
 ## 1. Check the imaging evidence
 
@@ -151,7 +156,9 @@ filename, and expected outputs.
 Resolve this skill's installed directory before writing the script and store
 its absolute path in `SKILL_DIR`. Resolve `HELPER_PYTHON` with
 `command -v python3` before loading the neuroimaging module when using bundled
-helpers; do not rely on agent environment variables being passed to Slurm.
+helpers; do not rely on agent environment variables being passed to Slurm. The
+bundled grid-mapping and publication helpers use the pinned dependencies in
+`${SKILL_DIR}/python-requirements.txt`.
 
 Use one attempt per selected method. In scheduler mode, capture
 `JOB_ID=$(sbatch --parsable <script>)`, monitor with `squeue -j "${JOB_ID}"`,
@@ -170,6 +177,7 @@ SKILL_DIR="/absolute/path/to/wmh-segmentation" # Replace with the installed path
 test -f "${SKILL_DIR}/scripts/publish_mask.py"
 HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 ```
 
 When a documented candidate differs from the requested FLAIR grid only because

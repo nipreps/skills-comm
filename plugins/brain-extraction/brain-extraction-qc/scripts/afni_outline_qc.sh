@@ -17,6 +17,21 @@
 
 set -euo pipefail
 
+# Resolve bundled helpers from this skill when called directly; an explicit
+# caller value remains authoritative (including from a retained Slurm script).
+SKILL_DIR="${SKILL_DIR:-$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)}"
+if [[ -z "${HELPER_PYTHON:-}" ]]; then
+  HELPER_PYTHON="$(command -v python3 || true)"
+fi
+[[ -f "${SKILL_DIR}/scripts/raster_png.py" ]] || {
+  echo "ERROR: raster_png.py not found under SKILL_DIR=${SKILL_DIR}" >&2
+  exit 2
+}
+[[ -n "${HELPER_PYTHON}" && -x "${HELPER_PYTHON}" ]] || {
+  echo "ERROR: python3 is required for the bundled PNG converter" >&2
+  exit 2
+}
+
 MONTX=5                    # slices across, per plane
 MONTY=3                    # rows, per plane -> MONTX*MONTY slices per plane
 ANAT=""; MASK=""; OUTLINE_PNG=""
@@ -38,10 +53,12 @@ done
 [[ -f "$ANAT" ]] || { echo "ERROR: anat not found: $ANAT" >&2; exit 2; }
 [[ -f "$MASK" ]] || { echo "ERROR: mask not found: $MASK" >&2; exit 2; }
 
-command -v @chauffeur_afni >/dev/null || {
-  echo "ERROR: make the documented @chauffeur_afni executable available before calling this helper" >&2
-  exit 2
-}
+for tool in @chauffeur_afni 3dcalc 3dmask_tool 3dBrickStat 3dAutobox 3dresample 2dcat; do
+  command -v "${tool}" >/dev/null || {
+    echo "ERROR: required AFNI executable is unavailable: ${tool}" >&2
+    exit 2
+  }
+done
 
 OUTDIR="$(dirname "${OUTLINE_PNG}")"
 mkdir -p "${OUTDIR}"

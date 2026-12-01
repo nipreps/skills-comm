@@ -47,7 +47,10 @@ mode a plausible-looking mask hides best.
 1. Reuse a current `data-integrity` report for the exact unchanged lesion mask,
    brain mask, and modality images, or invoke `data-integrity` before reading
    image contents. Stop if it reports FAIL and carry any warnings into the
-   report.
+   report. If the skill is unavailable, stop and report the required
+   `neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
+   the exact paths and its recorded file sizes and modification times still
+   match.
 2. Establish the lesion type from the request or upstream evidence; never
    guess.
 3. Resolve exact-grid upstream inputs through the producer skills.

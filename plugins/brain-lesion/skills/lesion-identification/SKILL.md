@@ -28,8 +28,11 @@ merely visible.
 **First, audit the supplied images.** Reuse a current `data-integrity` report
 that covers the exact unchanged files, or invoke `data-integrity` before
 reading image contents. Stop on FAIL; carry WARNING or NOT CHECKED results into
-the confidence and completeness statements. Do not perform the sequence/header
-inventory below before this gate.
+the confidence and completeness statements. If the skill is unavailable, stop
+and report the required `neuroimaging-integrity` plugin dependency. Reuse an
+audit only when it lists the exact paths and its recorded file sizes and
+modification times still match. Do not perform the sequence/header inventory
+below before this gate.
 
 | Lesion type | Measurable signature |
 |---|---|

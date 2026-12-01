@@ -94,8 +94,16 @@ def main():
     n = args.slices
     vol_cm3 = float(mask_bin.sum()) * float(np.prod(zooms)) / 1000.0
 
-    tile_w, tile_h, gap = 168, 150, 3
-    canvas = np.zeros((3 * tile_h + 2 * gap, n * tile_w + (n - 1) * gap, 3), dtype=np.uint8)
+    tile_w, tile_h, gap, header_h = 168, 150, 3, 26
+    canvas_w = n * tile_w + (n - 1) * gap
+    canvas = np.zeros((header_h + 3 * tile_h + 2 * gap, canvas_w, 3), dtype=np.uint8)
+    header = np.zeros((header_h, canvas_w, 3), dtype=np.uint8)
+    basename = Path(args.mask).name.upper()
+    basename = "".join(char if char in raster_png.FONT or char == " " else "-" for char in basename)
+    header_text = f"MASK VOL {vol_cm3:.1f} CM3 {basename}"
+    max_chars = max(1, (canvas_w - 10) // 8)
+    raster_png.draw_text(header, 5, 7, header_text[:max_chars], scale=2)
+    canvas[:header_h] = header
     row_indices = []
     # RAS axes: 2 = axial, 1 = coronal, 0 = sagittal.
     for row, (axis, label) in enumerate([(2, "AXIAL"), (1, "CORONAL"), (0, "SAGITTAL")]):
@@ -104,7 +112,7 @@ def main():
         for col, i in enumerate(idx):
             a_sl, m_sl = np.rot90(take(anat_n, axis, i)), np.rot90(take(mask_bin, axis, i))
             panel = make_panel(a_sl, m_sl, f"{label if col == 0 else ''} {int(i)}")
-            y0, x0 = row * (tile_h + gap), col * (tile_w + gap)
+            y0, x0 = header_h + row * (tile_h + gap), col * (tile_w + gap)
             canvas[y0:y0 + tile_h, x0:x0 + tile_w] = panel
     output = Path(args.out)
     output.parent.mkdir(parents=True, exist_ok=True)

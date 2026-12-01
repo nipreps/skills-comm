@@ -48,8 +48,11 @@ same file on disk. Track resolved paths in a set and skip duplicates.
 **Before reading image contents, run `data-integrity`** on the exact BOLD
 images and sidecars that will be used, unless a current report already covers
 those unchanged files. Stop on FAIL and carry warnings into the dataset
-catalog. A missing sidecar is a reported warning/default, not a reason to
-bypass the integrity audit.
+catalog. If the skill is unavailable, stop and report the required
+`neuroimaging-integrity` plugin dependency. Reuse an audit only when it lists
+the exact paths and its recorded file sizes and modification times still match.
+A missing sidecar is a reported warning/default, not a reason to bypass the
+integrity audit.
 
 **Report what was found by dataset immediately**, showing counts and which files
 have JSON sidecars vs which don't.
