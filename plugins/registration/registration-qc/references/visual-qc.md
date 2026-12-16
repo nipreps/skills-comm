@@ -1,6 +1,10 @@
 # Visual QC — generating the diagnostic images with tools
 
-Render visuals with validated tools; do not draw them with custom matplotlib unless assembling a final multi-panel figure from already-generated PNGs. Load `module load ants/2.6.0 fsl/6.0.7.16 afni convert3d`. Each view below answers a specific question.
+Render visuals with validated tools; retain their PNGs or HTML index directly.
+Do not require Matplotlib or Pillow to assemble an additional figure. On
+Neurodesk, load the pinned modules described below; in a pod, use the matching
+documented executables when their exact versions are installed. Each view
+answers a specific question.
 
 ## Edge / contour overlay (most informative single view)
 Boundaries of one image drawn over the other — exposes exactly where structures fail to line up.

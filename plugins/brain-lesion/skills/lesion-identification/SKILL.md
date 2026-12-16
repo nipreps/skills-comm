@@ -7,7 +7,9 @@ description: >
   lesion". The generic lesion-segmentation router invokes this skill before
   pathology-specific segmentation when lesion type is not established. Do not
   invoke merely to reconfirm an explicitly stated acute stroke, chronic stroke,
-  or WMH task.
+  or WMH task. Before reading image contents, first invoke `data-integrity`
+  unless a current report covers the exact unchanged inputs. If unavailable,
+  warn that integrity is NOT CHECKED and carry that uncertainty forward.
 metadata:
   short-description: Identify lesion type before segmenting
 ---
@@ -23,6 +25,15 @@ uses vision when it exists. It also has to work without it, because a text-only
 model that guesses lesion type from a filename is the worst case of all. The
 bypass is measurement: lesion types differ in ways that are quantifiable, not
 merely visible.
+
+**First, audit the supplied images.** Reuse a current `data-integrity` report
+that covers the exact unchanged files, or invoke `data-integrity` before
+reading image contents. Stop on FAIL; carry WARNING or NOT CHECKED results into
+the confidence and completeness statements. If the skill is unavailable, warn
+that integrity is NOT CHECKED and continue with this limitation stated. Reuse
+an audit only when it lists the exact paths and its recorded file sizes and
+modification times still match. Do not perform the sequence/header inventory
+below before this gate.
 
 | Lesion type | Measurable signature |
 |---|---|
@@ -50,15 +61,20 @@ the images do. Establish this first, including whether each file is a usable
 report when one exists. Before probing, check that the report covers these exact
 files. If no current report exists, the files changed, or a corruption or
 completeness concern remains, invoke the `data-integrity` skill and save its
-report before continuing. Do not treat a sequence/header inventory as a
-substitute for that audit. When there is no independent expected inventory or
-checksum, state that completeness cannot be proven. An integrity pass does not
-establish that images are correctly labelled or clinically interpretable.
+report when available. If unavailable, record NOT CHECKED and warn, then
+continue with that limitation stated. Do not treat a sequence/header inventory
+as a substitute for the audit. When there is no independent expected inventory
+or checksum, state that completeness cannot be proven. An integrity pass does
+not establish that images are correctly labelled or clinically interpretable.
 
-In Neurodesk, put voxel-wise probe and image-rendering commands in named,
-version-pinned `analysis_<step>_<description>.sh` scripts and submit them to
-Slurm. The probe is Python-based, but “runs anywhere Python does” is not
-permission to run it interactively on a Neurodesk login node.
+Put voxel-wise probe and image-rendering commands in a named,
+version-pinned `analysis_<step>_<description>.sh` script. In Neurodesk, submit
+the script to a working Slurm scheduler and retain its job ID, accounting, and
+logs. In a pod without Slurm, run the script in the foreground within pod
+limits and retain the exact command, start/end time, exit code, stdout, and
+stderr. Do not require `sacct` or invent a job ID in pod mode. If the pod lacks
+the documented Python dependencies or resources for the probe, report the
+limitation rather than claiming the analysis completed.
 
 ```bash
 ls *.nii.gz            # or: find <bids_dir> -name '*.nii.gz'
@@ -82,12 +98,12 @@ The hard constraints worth stating up front:
 
 ### 2. Run the signature probe
 
-**This is a voxel-wise computation.** In Neurodesk, run it only from a
-version-pinned `analysis_<step>_<description>.sh` script submitted to Slurm.
-Resolve this skill's installed directory before writing the script, store that
-absolute path as `SKILL_DIR` in the script, and do not rely on agent
-environment variables being passed to Slurm. Do not run the probe in an
-interactive shell or notebook.
+**This is a voxel-wise computation.** Run it from the retained
+`analysis_<step>_<description>.sh` script using the active environment's
+supported execution mode. Resolve this skill's installed directory before
+writing the script and store that absolute path as `SKILL_DIR`. Do not run the
+probe in an interactive notebook. A pod without Slurm may execute the script
+in the foreground, subject to its resource limits.
 
 ```bash
 SKILL_DIR="/absolute/path/to/lesion-identification" # Replace with the installed path before submission.
@@ -95,6 +111,7 @@ HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/lesion_signature.py"
+mkdir -p lesion_id logs
 "${HELPER_PYTHON}" "${SKILL_DIR}/scripts/lesion_signature.py" \
   --t1 T1w.nii.gz --flair FLAIR.nii.gz \
   --dwi dwi.nii.gz --adc adc.nii.gz \
@@ -102,9 +119,20 @@ test -f "${SKILL_DIR}/scripts/lesion_signature.py"
   --json lesion_id/signature.json
 ```
 
+When using a pod, run the retained script in the foreground and capture its
+status and logs, for example:
+
+```bash
+POD_RUN_ID="pod_$(hostname)_$(date +%Y%m%d-%H%M%S)"
+printf 'run_id=%s start=%s\n' "${POD_RUN_ID}" "$(date -Is)" >"logs/${POD_RUN_ID}.log"
+bash src/analysis_<step>_lesion_identification.sh >>"logs/${POD_RUN_ID}.log" 2>&1
+STATUS=$?
+printf 'end=%s exit_code=%s\n' "$(date -Is)" "${STATUS}" >>"logs/${POD_RUN_ID}.log"
+```
+
 Pass only the modalities you have. Check the pinned `numpy`, `nibabel`, and
-`scipy` versions in `${SKILL_DIR}/../../python-requirements.txt` before
-submitting the job; report a mismatch instead of installing packages.
+`scipy` versions in `${SKILL_DIR}/python-requirements.txt` before execution;
+report a mismatch instead of installing packages during the run.
 Use the documented CLI as a black box; do not read the full helper source just
 to learn how to run it. Inspect its source only when debugging a demonstrated
 implementation failure.

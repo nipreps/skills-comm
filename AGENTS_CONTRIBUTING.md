@@ -29,9 +29,12 @@ human-facing [CONTRIBUTING.md](CONTRIBUTING.md) and the git rules in
   like `plugins/brain-extraction/brain-extraction/SKILL.md`).
 - Body is a terse, numbered, imperative procedure with an explicit **Constraints** section
   for hard rules.
-- Honor the target environment (Neurodesk + Lmod + SLURM): discover tools with
-  `module spider`, pin versions in `module load`, write a script and submit via `sbatch`
-  instead of running heavy tools directly, and capture provenance (DataLad) where relevant.
+- Honor the target environment (Neurodesk + Lmod + SLURM by default): discover tools with
+  `module spider`, pin versions in `module load`, and keep heavy tool runs in retained
+  scripts. Submit with `sbatch` when a working scheduler is available. If a skill supports
+  pods without a scheduler, specify foreground execution within enforced pod limits and
+  the equivalent command/version/exit-status/log evidence. Capture provenance (DataLad)
+  where relevant.
 - Avoid "Claude-isms" — no first-person meta-commentary, no "As an AI", no filler. Write
   for any agent, not just Claude. (`skill-iterations/2_remove_claudedisms/` shows this pass.)
 

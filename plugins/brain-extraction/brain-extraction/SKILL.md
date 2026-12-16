@@ -4,13 +4,24 @@ description: >
   Perform adult brain extraction or skull stripping and publish a
   publication-gated whole-brain MRI mask. Invoke on "skull strip", "brain extraction", "remove
   skull", "brain mask", "whole brain mask", or a request to isolate brain
-  tissue for downstream analysis.
+  tissue for downstream analysis. Before extracting, invoke `data-integrity`
+  unless a current audit already covers the exact unchanged input files.
 ---
 
 # Brain extraction
 
 This skill supplies anatomical task knowledge and the execution/publication
 contract. Tool references are neutral capability sheets, not a preferred order.
+
+**First, audit the inputs.** Before inspecting image content, reuse a current
+`data-integrity` report that covers the exact unchanged extraction image and
+reference grid, or invoke `data-integrity` on them. Stop if it reports FAIL;
+carry any WARNING into the extraction and QC reports. Do not begin skull
+stripping while a reported FAIL is unresolved. Reuse an audit only when its input
+inventory names these exact paths and its recorded file sizes and modification
+times still match; otherwise rerun the audit. If `data-integrity` is unavailable,
+warn that integrity is NOT CHECKED, continue with extraction, and carry that
+uncertainty into QC. Do not describe the inputs as integrity-verified.
 
 ## 1. Check the anatomical target
 
@@ -26,6 +37,9 @@ wrong through scalp inclusion, clipped cortex, an inferior leak, or selection
 of an intensity-valued “brain image” instead of the mask output.
 
 ## 2. Establish the input and output contract
+
+Confirm that the audit covers both the extraction image and any separate
+reference-grid image. A filename/header inventory alone does not replace it.
 
 The bundled publisher accepts adult brain masks of 900–1900 cm3 and has no
 override. If the input is paediatric, neonatal, rodent, markedly atrophic, or
@@ -47,24 +61,41 @@ Start from modality compatibility and the task's compute constraints. Read only
 the references for plausible tools; read `references/tool-comparison.md` only
 if it changes the choice. Read `references/troubleshooting.md` only when its
 failure signature matches. Choose autonomously based on documented fit,
-availability, live Slurm capacity, output contract, and validation evidence.
+availability, available execution capacity, output contract, and validation
+evidence.
 Record the selected method and reason in one line. Do not ask the user to
 choose.
 
-Run and retain these probes before writing Slurm directives:
+Run and retain availability probes before execution. Use Slurm probes when the
+runtime provides a working Slurm scheduler; in a container or pod without
+Slurm, record that scheduler probes are unavailable and inspect the pod's
+visible CPU and memory limits instead. Do not infer pod capacity from the host.
 
 ```bash
 mkdir -p logs/tool-probes
 nvidia-smi >logs/tool-probes/00_nvidia-smi.log 2>&1 || true
-{
-  sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
-  sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
-  scontrol show partition
-} >logs/tool-probes/00_slurm_resources.log 2>&1
+if command -v sinfo >/dev/null 2>&1 && sinfo -h >/dev/null 2>&1; then
+  {
+    sinfo -h -o 'partition=%P state=%a time=%l cpus=%c memory_mb=%m gres=%G'
+    sinfo -N -h -o 'node=%N state=%T cpus=%c memory_mb=%m gres=%G'
+    scontrol show partition
+  } >logs/tool-probes/00_slurm_resources.log 2>&1
+else
+  {
+    printf 'Slurm scheduler unavailable\n'
+    command -v nproc >/dev/null 2>&1 && nproc
+    for f in /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max; do
+      test ! -r "$f" || { printf '%s: ' "$f"; cat "$f"; }
+    done
+  } >logs/tool-probes/00_runtime_limits.log 2>&1
+fi
 ```
 
 Use only a reference-documented method whose availability probe succeeds.
-Record failures and consider another documented compatible tool. Exhausting
+On Neurodesk, check module availability and load the pinned module. In a pod,
+check that the documented executable is present and reports the documented
+version; method references' `module load` examples apply to Neurodesk. Record
+failures and consider another documented compatible tool. Exhausting
 the documented tools is reportable failure; intensity thresholding, masks from
 nonzero voxels, and handwritten morphology are not substitutes.
 
@@ -76,18 +107,26 @@ silently substituted for the documented operating point.
 ## 4. Execute and publish
 
 Put substantive work in a retained `src/analysis_<step>_brain_extraction.sh`,
-pin the documented module, use a job-specific attempt directory, and submit
-through Slurm with resources fitting the live report. Require captured job ID,
-`sacct` `COMPLETED` with `ExitCode 0:0`, inspected logs, and the exact candidate
-filename documented for the selected tool.
+pin the documented module or executable version, and use a job-specific
+attempt directory. If a working Slurm scheduler is available, submit there and
+retain the job ID, `sacct` state/exit code, and inspected logs. If running in a
+pod without Slurm, run the retained script in the foreground within the pod's
+resource limits; retain the exact command, start/end time, exit code, stdout,
+stderr, and available CPU/memory limit evidence. Do not require or invent a
+Slurm job ID or `sacct` record in pod mode. If execution exceeds the pod's
+limits or the tool is unavailable, report that limitation rather than claiming
+completion. In either mode, require the exact candidate filename documented
+for the selected tool.
 
-Submit one job per selected method. Capture `JOB_ID=$(sbatch --parsable
-<script>)`, monitor that ID with `squeue -j "${JOB_ID}"`, and inspect it with
-`sacct -j "${JOB_ID}"`. Never run `sbatch --wait "${JOB_ID}"` (sbatch treats
-the ID as a script path). If a job fails, inspect its logs and resubmit only
-after correcting a demonstrated cause, using a new attempt directory.
+Use one attempt per selected method. In Slurm mode, capture
+`JOB_ID=$(sbatch --parsable <script>)`, monitor with `squeue -j "${JOB_ID}"`,
+and inspect with `sacct -j "${JOB_ID}"`. Never run `sbatch --wait
+"${JOB_ID}"` (sbatch treats the ID as a script path). In pod mode, execute
+`bash src/analysis_<step>_brain_extraction.sh` in the foreground and record
+its exit status. If execution fails, inspect logs and retry only after
+correcting a demonstrated cause, using a new attempt directory.
 
-Resolve the installed skill directory before writing the retained Slurm script
+Resolve the installed skill directory before writing the retained analysis script
 and store its absolute path in `SKILL_DIR`; it is not automatically defined:
 
 ```bash
@@ -101,8 +140,8 @@ test -x "${HELPER_PYTHON}"
 Capture `HELPER_PYTHON` before loading the imaging module so a container wrapper
 cannot replace the host interpreter needed to read bundled helper scripts.
 Check the script dependencies against
-`${SKILL_DIR}/../python-requirements.txt`; report an environment mismatch
-and do not install packages during the analysis job.
+`${SKILL_DIR}/python-requirements.txt`; report an environment mismatch and do
+not install packages during the analysis run.
 
 If the tool candidate does not exactly match `REFERENCE_GRID`, map it only when
 the extraction input and requested reference have a declared valid spatial
@@ -149,7 +188,7 @@ downstream analysis as approved.
 - Do not choose by user preference or request an interactive tool selection;
   use the documented compatibility and availability evidence.
 - Run image reads and neuroimaging tools inside the retained, version-pinned
-  SLURM script. Never infer a mask from nonzero voxels or handwritten
+  script using the available scheduler or pod runtime. Never infer a mask from nonzero voxels or handwritten
   morphology.
 - Preserve existing outputs unless replacement was explicitly authorized.
 - Report publication success separately from anatomical QC; a valid NIfTI

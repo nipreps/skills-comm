@@ -1,33 +1,53 @@
 ---
 name: job-monitor
 description: >
-  Monitor SLURM/PBS/LSF jobs, tail logs live, detect errors immediately as they
-  appear in log output, cancel the job on fatal error so the user can iterate
-  fast, and report status. Invoke when the user asks to "check my jobs",
+  Monitor SLURM/PBS/LSF jobs and local pod processes, tail logs live, detect
+  fatal errors, stop only associated running work when safe, and report status.
+  Invoke when the user asks to "check my jobs",
   "monitor", "what's running", "did it finish", "job status", "check logs",
-  "is it done", or after any sbatch/qsub submission. Also invoke proactively
-  after every job submission — the default behavior is to immediately start
-  watching logs for errors.
+  "is it done", "check this pod process", or after any scheduler submission or
+  local long-running command. Also invoke proactively after a submission or
+  process launch to watch its logs for errors.
 ---
 
 # Job Monitor
 
-Track compute jobs from submission through completion with a focus on **fast
-failure detection**. The goal is minimal round-trips: catch errors as soon as
-they hit the log, kill the job, and report so the code can be fixed.
+Track compute work from launch through completion with a focus on fast failure
+detection. Select the workflow from the available runtime: scheduler job when
+the submission system provides one, or a specific local process/session in a
+pod without a scheduler. Never require scheduler commands in local mode.
 
 ## Workflow
 
-### 1. Immediate post-submission check
+### 1. Identify the runtime and target
 
-After every `sbatch` / `qsub`, immediately:
+Use the submission record or active task context to identify the exact job or
+process. Check scheduler commands only for work submitted to a scheduler. In a
+pod, use the active process/session ID, a recorded PID, and the exact log path.
+Do not search unrelated host processes or historic logs. For scheduler work,
+record the scheduler type and job ID. For pod work, record process/session ID,
+command, start time, and log path. If no active process ID or retained log
+exists, report that monitoring evidence is unavailable; do not guess which
+process belongs to the task.
+
+For a local PID, check `kill -0 "$PID"` and inspect only that process with
+`ps -p "$PID" -o pid,stat,etime,args`; read only its recorded log with `tail`.
+For an active command session, poll that session directly rather than looking
+for a guessed PID.
+
+### 2. Immediate launch check
+
+After scheduler submission, check its queue using the matching scheduler
+(`squeue`, `qstat`, or `bjobs`). For Slurm:
 
 ```bash
 squeue -u $USER --format="%i %j %T %M %l" 2>/dev/null
 ```
 
-Wait ~5 seconds for the scheduler to create the log file, then tail the `.err`
-and `.out` for the first signs of trouble:
+Wait briefly for scheduler logs to appear, then tail `.err` and `.out`. In pod
+mode, inspect the associated session/process and tail its recorded log. If the
+process is running without an application log, report that state instead of
+waiting for a scheduler log file.
 
 ```bash
 # Wait for log files to appear
@@ -37,7 +57,7 @@ for i in $(seq 1 6); do
 done
 ```
 
-### 2. Live error scan (primary workflow)
+### 3. Live error scan (primary workflow)
 
 **While the job is RUNNING**, repeatedly scan the error log for Python
 tracebacks shell/fatal errors. The moment one appears:
@@ -47,17 +67,20 @@ tracebacks shell/fatal errors. The moment one appears:
 grep -c "Traceback\|Error:\|error:\|FATAL\|ModuleNotFoundError\|ImportError\|AttributeError\|NameError\|SyntaxError\|FileNotFoundError" logs/<jobname>_$JOBID.err 2>/dev/null
 ```
 
-If any match found:
-1. **Immediately cancel the job**: `scancel $JOBID`
-2. **Read the full traceback** from the `.err` file
-3. **Report the exact error to the user** so they can fix and resubmit
-4. Show the last few lines of `.out` for context
+Treat a traceback, missing required executable, nonzero process exit, or
+explicit fatal marker as a failure. Verify context before acting: the word
+`Error` in ordinary progress text alone is not enough to stop work.
 
-**Do NOT wait for the scheduler to mark the job as FAILED.** The scheduler may
-not notice for minutes. A Python `AttributeError` kills the script instantly —
-cancel and report right away.
+If the failure is occurring in a running scheduler job, cancel that exact job
+with its scheduler command. In pod mode, stop only the exact task-owned process
+or session when it is still running and cancellation is supported. Never use a
+broad `pkill` or terminate an unverified PID. Then read the traceback, report
+the exact error and line, and show recent stdout for context. If the process
+already exited, preserve its logs and report its exit status without attempting
+to cancel it. Do not wait for a scheduler to mark a clearly failed job when the
+log already proves failure.
 
-### 3. When to poll vs when to tail
+### 4. When to poll vs when to tail
 
 - **First 30 seconds after submission**: Poll every 3 seconds — most fatal
   errors (imports, syntax, path issues) happen immediately
@@ -66,7 +89,7 @@ cancel and report right away.
 - **Once processing visible output appears**: Poll every 15 seconds, show the
   last processed subject/file count
 
-### 4. Health marks
+### 5. Health marks
 
 Look for positive signals in stdout while running:
 ```
@@ -82,7 +105,7 @@ grep -c "OK " logs/*.out   # how many succeeded
 grep -c "FAIL " logs/*.out  # how many failed (pipeline tolerated)
 ```
 
-### 5. Determine job state
+### 6. Determine work state
 
 | State | Meaning | Action |
 |-------|---------|--------|
@@ -92,7 +115,12 @@ grep -c "FAIL " logs/*.out  # how many failed (pipeline tolerated)
 | COMPLETED/CD | Finished | Validate outputs exist |
 | FAILED/F/TIMEOUT | Scheduler-detected failure | Read logs, diagnose |
 
-### 6. Reporting format
+For local pod work, report `RUNNING` only while the exact PID/session is alive.
+Report `COMPLETED` only with a recorded zero exit status and expected outputs;
+otherwise report `FAILED`, `STOPPED`, or `EXIT STATUS UNKNOWN` according to
+the available evidence.
+
+### 7. Reporting format
 
 ```
 Job 5 (fc_extract): CANCELLED after 12s - FATAL ERROR
@@ -103,17 +131,19 @@ Or for a running healthy job:
 Job 6 (fc_extract): RUNNING 45s [3/10 OK, 0 FAIL] -- no errors yet
 ```
 
-### 7. When to stop monitoring
+### 8. When to stop monitoring
 
 Stop when one of these happens:
-- The job fully completes (`DONE` marker or scheduler COMPLETED)
-- A hard error is detected and we cancel
+- The job fully completes (`DONE` marker or scheduler `COMPLETED`)
+- A fatal error is detected and the exact running work is safely stopped
+- A pod process exits; record its exit status if available
 - The user interrupts
 
 ## Constraints
 
 - Never assume a specific scheduler — detect and adapt
-- Cancel jobs with fatal Python errors immediately — don't let them waste queue time
+- Stop only the exact associated work on a confirmed fatal error; never kill an
+  unrelated job or process
 - Always show the exact error line number and message
 - For running jobs, always provide a running count of good vs failed subjects
 - Default to aggressive error scanning for the first minute

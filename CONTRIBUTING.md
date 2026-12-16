@@ -62,8 +62,10 @@ Writing guidance:
   in a "Constraints" section.
 - **Encode reproducibility.** Pin tool versions (`module load fsl/6.0.7.22`, not `fsl`),
   prefer BIDS layouts, and record provenance (DataLad) where it fits.
-- **Respect the environment rules.** Never run heavy neuroimaging tools directly — write a
-  script and submit via SLURM; discover tools with `module spider` before using them.
+- **Respect the environment rules.** Keep heavy neuroimaging work in a retained script.
+  Use versioned modules and SLURM on Neurodesk. For skills that support pods without a
+  scheduler, define foreground execution within enforced resource limits and its
+  equivalent run evidence; do not make `sbatch`/`sacct` prerequisites for those pods.
 - **Keep `SKILL.md` lean.** Push long tool references, comparison tables, and QC criteria
   into `references/*.md` so they load only when needed.
 - Study [`skill-iterations/`](skill-iterations/) — it shows a skill maturing from a rough

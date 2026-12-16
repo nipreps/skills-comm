@@ -34,7 +34,8 @@ Do not replace `--brain-mask` with `--mask`, `--brain`, or `--brain_mask`.
 If no anatomical image exists on the lesion grid, use a different validated
 brain mask only when the images have a declared, valid spatial relationship.
 Perform any required nearest-neighbour mask transformation in a retained
-numbered SLURM script, validate the result, and record the transform. Otherwise
+numbered analysis script, run it using the available scheduler or pod runtime,
+validate the result, and record the transform. Otherwise
 leave containment UNVERIFIED.
 
 ## Defining modality

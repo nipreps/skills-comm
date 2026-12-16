@@ -25,16 +25,19 @@ claude --plugin-dir ./plugins/brain-lesion
 claude plugin install ./plugins/brain-lesion
 ```
 
-## Dependencies
+## Optional integrity audit and producer dependencies
 
-Install or make available the `neuroimaging-integrity` plugin for its
-`data-integrity` handoff. Brain-mask generation and brain-mask QC workflows
-also require the existing `brain-extraction` collection. The procedures report
-unavailable dependencies and stop safely; they do not ask for a tool choice or
-manufacture a replacement workflow.
+Installing or making available the `neuroimaging-integrity` plugin is
+recommended for the `data-integrity` handoff. If it is unavailable, warn that
+integrity is NOT CHECKED and carry that uncertainty forward. Brain-mask
+generation and brain-mask QC still require the existing `brain-extraction`
+collection. Other unavailable producer dependencies stop safely; skills do not
+ask for a tool choice or manufacture a replacement workflow.
 
-Host-side QC and publication helpers use the pinned packages in
-`python-requirements.txt`; do not install packages during a Slurm analysis job.
+Skills with bundled Python helpers carry a local `python-requirements.txt`, so
+an individually installed helper skill retains its dependencies. The
+plugin-level file pins the combined plugin environment. Do not install packages
+during a Slurm job or active analysis run.
 
 ## Contributors
 

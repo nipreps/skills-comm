@@ -43,13 +43,14 @@ productive.
    `SKILL.md` that pulls per-tool detail from `references/{fsl-bet,ants-brain-extraction,
    synthstrip,...}.md`).
 
-**Shared environment contract.** Skills target **Neurodesk + Lmod modules + SLURM**, and
-they encode the same non-negotiable rules (see any `SKILL.md` "Constraints" section and the
-`AGENTS.md` files under `skill-iterations/`):
-
-- Never run heavy neuroimaging tools directly — write a script and submit via `sbatch`.
-- Discover tools with `module spider`/`module avail`; pin versions in `module load`
-  (`fsl/6.0.7.22`, never `fsl`).
+**Shared environment contract.** Neurodesk + Lmod + SLURM is the primary target. Keep
+neuroimaging work in a retained script in every environment. Submit it via `sbatch`
+when a working scheduler is available; in a pod without a scheduler, run it in the
+foreground within enforced pod limits and preserve the command, versions, exit status,
+and logs. Never invent job IDs/accounting or infer host resources from a pod. On
+Neurodesk, discover tools with `module spider`/`module avail` and pin versions in
+`module load` (`fsl/6.0.7.22`, never `fsl`); in a pod, verify the installed executable
+and its version before use.
 - Prefer BIDS layouts; capture provenance with DataLad where it fits.
 - Cross-skill handoff is by convention: e.g. `brain-extraction` finishes by invoking
   `brain-extraction-qc` with standardized `_desc-brain_mask.nii.gz` output names, and some

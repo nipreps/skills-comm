@@ -10,7 +10,9 @@ description: >
   extraction", "QC the mask", "validate skull strip", "review brain
   extraction", "evaluate the mask", or "brain-extraction-qc". Also invoke when
   the user references a file ending in `_brain.nii.gz`, `_mask.nii.gz`, or
-  `_brain_mask.nii.gz` and asks to check, review, or validate it.
+  `_brain_mask.nii.gz` and asks to check, review, or validate it. Before
+  reading image contents, invoke `data-integrity` unless a current audit covers
+  the exact unchanged anatomical and mask files.
 metadata:
   short-description: QC a brain mask (numeric battery + outline PNG)
 ---
@@ -32,16 +34,23 @@ where a correct boundary also sits. Report it as UNVERIFIED rather than guessing
 
 ## Workflow
 
-1. Identify the anatomical image and brain mask.
-2. Run the numeric battery and save `metrics.json`.
-3. Render the AFNI outline PNG for human review.
-4. Render the mosaic PNG when it adds context.
-5. If image vision is available, inspect the outline and reconcile it with the
+1. Reuse a current `data-integrity` audit for the exact unchanged files, or
+   invoke `data-integrity` before image reads. Stop if it reports FAIL and
+   carry any WARNING into this QC report. Reuse an audit only when its input
+   inventory names these exact paths and its recorded file sizes and modification
+   times still match; otherwise rerun it. If `data-integrity` is unavailable,
+   warn that integrity is NOT CHECKED, continue QC, and include the uncertainty
+   in this report. Never describe the inputs as integrity-verified.
+2. Identify the anatomical image and brain mask.
+3. Run the numeric battery and save `metrics.json`.
+4. Render the AFNI outline PNG for human review.
+5. Render the mosaic PNG when it adds context.
+6. If image vision is available, inspect the outline and reconcile it with the
    numbers; otherwise mark dura inclusion UNVERIFIED.
-6. Write the AI report and blank human verification form.
-7. Summarise the numeric verdict and unresolved visual checks.
+7. Write the AI report and blank human verification form.
+8. Summarise the numeric verdict and unresolved visual checks.
 
-### 1. Identify inputs
+### 2. Identify inputs
 
 Use the original anatomical NIfTI, the brain mask NIfTI, and any supplied
 output prefix and tool name. If a required file is missing, report the exact
@@ -54,29 +63,38 @@ ls "<anat>" "<mask>"
 Stop and report if either is missing. Infer the tool name from the path when you
 can (`derivatives/synthstrip_*/...` → `synthstrip`); fall back to `unknown-tool`.
 
-Create the run timestamp inside the retained Slurm script, not in the
-interactive submission shell. Save it under the Slurm job ID so the report and
-human form can reuse the exact same value after the job completes.
+Create the run timestamp inside the retained script. In Slurm, key the
+timestamp file by the captured job ID; in a pod without Slurm, key it by a
+unique local run ID. This lets the report and human form reuse the same value
+without assuming a scheduler exists.
 
-### 2. Run the numeric battery
+Before a pod run, set and export a unique `POD_RUN_ID` (for example,
+`pod_$(hostname)_$(date +%Y%m%d-%H%M%S)`) and pass it to the retained script.
 
-Before loading the imaging module, set `SKILL_DIR` to this skill's resolved
-installed directory and resolve the host Python interpreter. Do not rely on
-agent environment variables being passed to Slurm. Verify required imports
-inside the retained SLURM script. Keep all image reads and metrics in that job.
+### 3. Run the numeric battery
+
+Before loading an imaging module, set `SKILL_DIR` to this skill's resolved
+installed directory and resolve the Python interpreter. Verify required
+imports inside the retained script. If a working Slurm scheduler is available,
+submit the script and retain its job ID, accounting, and logs. In a pod without
+Slurm, run it in the foreground within pod limits and retain the command,
+timestamps, exit code, and logs; do not require `sacct` or invent a job ID.
+Keep all image reads and metrics in that retained run.
 
 ```bash
 # Resolve the skill directory and host interpreter before module wrappers can
 # change PATH.
 SKILL_DIR="/absolute/path/to/brain-extraction-qc" # Replace with the installed path before submission.
+export SKILL_DIR
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/qc_metrics.py"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
+RUN_ID="${SLURM_JOB_ID:-${POD_RUN_ID:-pod_$(hostname)_${TIMESTAMP}}}"
 mkdir -p qc logs
-printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${SLURM_JOB_ID}.txt"
+printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${RUN_ID}.txt"
 HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
-"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib, PIL"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 export HELPER_PYTHON
 
 "${HELPER_PYTHON}" "${SKILL_DIR}/scripts/qc_metrics.py" "<anat>" "<mask>" \
@@ -84,7 +102,7 @@ export HELPER_PYTHON
   --json "qc/<prefix>_<tool>_${TIMESTAMP}_metrics.json"
 ```
 
-Use the same Slurm script for the metrics, AFNI outline, and optional mosaic
+Use the same retained script for metrics, AFNI outline, and optional mosaic
 steps so each artifact uses this timestamp.
 
 The anatomical image and brain mask are positional arguments in that order.
@@ -93,10 +111,12 @@ generic `--mask` flag. Run the bundled script with `--help` rather
 than transferring flags between the two QC skills.
 
 Requires the pinned `numpy`, `nibabel`, and `scipy` versions from
-`${SKILL_DIR}/../python-requirements.txt`. Resolve
+`${SKILL_DIR}/python-requirements.txt`. Resolve
 `HELPER_PYTHON` with `command -v python3` before loading the imaging module,
-then check the imports in the SLURM script. If a dependency is missing, report
-the environment limitation; do not install packages during the QC run.
+then check the imports in the retained script. If a dependency is missing,
+report the environment limitation; do not install packages during the QC run.
+The bundled PNG renderers use the Python standard library for image encoding;
+they do not require Matplotlib or Pillow.
 
 It prints a metric table, a per-criterion PASS/BORDERLINE/FAIL roll-up, and a
 `NUMERIC VERDICT`, and writes the same as JSON. Read
@@ -115,7 +135,7 @@ For an image in a Nipoppy dataset, read
 view is useful. Keep the structured report and verification form as the
 portable QC record.
 
-### 3. Render the AFNI outline PNG
+### 4. Render the AFNI outline PNG
 
 Always produce this, even with no vision — the human reviewer needs it, and it
 is the artefact the human form is filled in against.
@@ -128,14 +148,21 @@ module spider afni     # or: module -t avail afni
 module spider afni/26.0.07
 ```
 
-In the retained `analysis_<N>_<description>.sh` job, resolve the host Python
-before loading AFNI, export it for the helper, then load the pinned module.
+In the retained `analysis_<N>_<description>.sh` script, resolve the Python
+interpreter before loading AFNI, export it for the helper, then load the pinned
+module when using Neurodesk. In a pod, verify that the installed executable is
+the tested AFNI version before using it; the Neurodesk module may not exist
+there.
 The bundled script is parameterised, so run it directly instead of editing a
 copy. Do not run the rendering step on the login node.
 
 ```bash
 export HELPER_PYTHON
-module load afni/26.0.07
+if command -v module >/dev/null 2>&1; then
+  module load afni/26.0.07
+else
+  command -v @chauffeur_afni >/dev/null
+fi
 bash "${SKILL_DIR}/scripts/afni_outline_qc.sh" \
   -a "<anat>" \
   -m "<mask>" \
@@ -160,7 +187,7 @@ bounding box first so montage panels are not wasted on empty air, and converts
 Verify it landed: `ls -lh "<outline_png>"`. If it is missing, say so; the numeric
 QC still stands on its own, but the human review step is blocked.
 
-### 4. Render the mosaic PNG (optional)
+### 5. Render the mosaic PNG (optional)
 
 Supporting context for a human — filled mask plus cyan contour, three planes.
 
@@ -169,7 +196,7 @@ Supporting context for a human — filled mask plus cyan contour, three planes.
   "qc/<prefix>_<tool>_${TIMESTAMP}_qc.png"
 ```
 
-### 5. Visual review — only if you can actually see images
+### 6. Visual review — only if you can actually see images
 
 **If you have image-viewing capability:** open the outline PNG at high detail
 and read `references/ai-evaluation-criteria.md` for the visual rubric. Check
@@ -188,7 +215,7 @@ UNVERIFIED, cap confidence at Medium, and record `Evidence basis: numeric-only`.
 This is a complete numeric QC report. Visual boundary review remains pending
 for criteria the numeric battery cannot assess, including dura.
 
-### 6. Write the reports
+### 7. Write the reports
 
 Save the AI report to `qc/<prefix>_<tool>_<timestamp>_ai_eval.md` using the
 template in `references/report-template.md`, then write a blank human form from
@@ -202,7 +229,9 @@ those labels later, and a renamed criterion silently drops out of that analysis.
 Verify both exist and are non-empty before reporting done:
 
 ```bash
-TIMESTAMP="$(cat "logs/qc_timestamp_${JOB_ID}.txt")"
+RUN_ID="${JOB_ID:-${POD_RUN_ID:-}}"
+: "${RUN_ID:?Set JOB_ID from Slurm or POD_RUN_ID from the local pod run}"
+TIMESTAMP="$(cat "logs/qc_timestamp_${RUN_ID}.txt")"
 test -s "qc/<prefix>_<tool>_${TIMESTAMP}_ai_eval.md" \
   && test -s "qc/<prefix>_<tool>_${TIMESTAMP}_human_eval.md"
 ```
@@ -210,7 +239,7 @@ test -s "qc/<prefix>_<tool>_${TIMESTAMP}_ai_eval.md" \
 Leave the human form blank and report that human verification remains pending.
 Provide the form and outline paths without soliciting a response.
 
-### 7. Summarise
+### 8. Summarise
 
 Report the verdict and confidence, the evidence basis (numeric-only or
 numeric+visual), paths to every artefact, each Borderline/Fail criterion with

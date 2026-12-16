@@ -11,6 +11,9 @@ description: >
   segmentation", "is this lesion mask any good", or "lesion-segmentation-qc".
   Also invoke when the user references a file ending in `_lesion.nii.gz`,
   `_lesion_mask.nii.gz`, or `_wmh.nii.gz` and asks to check or validate it.
+  Before reading image contents, first invoke `data-integrity` unless a current
+  report covers the exact unchanged inputs. If unavailable, warn that integrity
+  is NOT CHECKED and carry that uncertainty forward.
 metadata:
   short-description: QC a lesion mask (type-aware numeric battery)
 ---
@@ -42,15 +45,21 @@ mode a plausible-looking mask hides best.
 
 ## Workflow
 
-1. Establish the lesion type from the request or upstream evidence; never
+1. Reuse a current `data-integrity` report for the exact unchanged lesion mask,
+   brain mask, and modality images, or invoke `data-integrity` before reading
+   image contents. Stop if it reports FAIL and carry any warnings into the
+   report. If the skill is unavailable, warn that integrity is NOT CHECKED and
+   continue with this limitation stated. Reuse an audit only when it lists the
+   exact paths and its recorded file sizes and modification times still match.
+2. Establish the lesion type from the request or upstream evidence; never
    guess.
-2. Resolve exact-grid upstream inputs through the producer skills.
-3. Run the numeric battery and save `metrics.json`.
-4. Render the overlay PNG for human review.
-5. If image vision is available, inspect the overlay and reconcile it with the
+3. Resolve exact-grid upstream inputs through the producer skills.
+4. Run the numeric battery and save `metrics.json`.
+5. Render the overlay PNG for human review.
+6. If image vision is available, inspect the overlay and reconcile it with the
    numeric results; otherwise mark boundary accuracy UNVERIFIED.
-6. Write the report and blank human verification form.
-7. Summarise the verdict and unresolved checks.
+7. Write the report and blank human verification form.
+8. Summarise the verdict and unresolved checks.
 
 ### 1. Establish the lesion type
 
@@ -87,12 +96,18 @@ containment UNVERIFIED; do not improvise or hand-draw a replacement mask.
 
 ### 3. Run the numeric battery
 
-In the retained SLURM script, set `SKILL_DIR` to the resolved installed
-directory for this skill and resolve the host Python interpreter before loading
-any neuroimaging module. Do not rely on agent variables being passed to Slurm.
-These numeric and overlay helpers use the pinned host packages in the plugin's
-`python-requirements.txt`; no FSL module is required for these helper calls.
-Run all image reads and metrics in the submitted job.
+In a retained `analysis_<step>_<description>.sh` script, set `SKILL_DIR` to
+this skill's resolved installed directory and resolve the Python interpreter
+before loading any neuroimaging module. These numeric and overlay helpers use
+the pinned packages in this skill's `python-requirements.txt`; no FSL module
+is required for these helper calls. If a working Slurm scheduler is available,
+submit the script and retain its job ID, accounting, and logs. In a pod without
+Slurm, run it in the foreground within pod limits and retain the exact command,
+timestamps, exit code, and logs. Do not require `sacct` or invent a job ID in
+pod mode. Run all image reads and metrics in that retained run.
+
+Before a pod run, set and export a unique `POD_RUN_ID` (for example,
+`pod_$(hostname)_$(date +%Y%m%d-%H%M%S)`) and pass it to the retained script.
 
 ```bash
 SKILL_DIR="/absolute/path/to/lesion-segmentation-qc" # Replace with the installed path before submission.
@@ -100,10 +115,11 @@ HELPER_PYTHON="${HELPER_PYTHON:-$(command -v python3)}"
 test -x "${HELPER_PYTHON}"
 : "${SKILL_DIR:?Set SKILL_DIR to this skill's installed directory before submission}"
 test -f "${SKILL_DIR}/scripts/lesion_qc_metrics.py"
-"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy, matplotlib"
+"${HELPER_PYTHON}" -c "import numpy, nibabel, scipy"
 mkdir -p qc logs
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${SLURM_JOB_ID}.txt"
+RUN_ID="${SLURM_JOB_ID:-${POD_RUN_ID:-pod_$(hostname)_${TIMESTAMP}}}"
+printf '%s\n' "${TIMESTAMP}" | tee "logs/qc_timestamp_${RUN_ID}.txt"
 "${HELPER_PYTHON}" "${SKILL_DIR}/scripts/lesion_qc_metrics.py" \
   --lesion "<lesion_mask>" \
   --type wmh \
@@ -117,9 +133,11 @@ WMH type and FLAIR option. For acute stroke, use
 `--type acute_stroke --dwi <DWI> --adc <ADC>`. Do not put shell comments in
 the middle of a continued command.
 
-Check the pinned `numpy`, `nibabel`, `scipy`, and `matplotlib` versions in
-`${SKILL_DIR}/../../python-requirements.txt`. If a dependency is missing,
+Check the pinned `numpy`, `nibabel`, and `scipy` versions in
+`${SKILL_DIR}/python-requirements.txt`. If a dependency is missing,
 report the environment limitation; do not install packages during the QC run.
+The bundled PNG renderer uses the Python standard library and does not require
+Matplotlib or Pillow.
 
 **Supply an exact-grid brain mask.** Without it containment cannot be checked at all, and
 the midline is estimated from the lesion itself, which makes laterality
@@ -167,12 +185,14 @@ accuracy and completeness UNVERIFIED, and cap confidence at Medium.
 
 ### 6. Reports
 
-After the QC job completes, read its timestamp file using the captured Slurm
-job ID. Use that value for both report names so they match the JSON and overlay
-produced by the job.
+After the retained QC run completes, read its timestamp file using the Slurm
+job ID or pod run ID. Use that value for both report names so they match the
+JSON and overlay produced by the run.
 
 ```bash
-TIMESTAMP="$(cat "logs/qc_timestamp_${JOB_ID}.txt")"
+RUN_ID="${JOB_ID:-${POD_RUN_ID:-}}"
+: "${RUN_ID:?Set JOB_ID from Slurm or POD_RUN_ID from the local pod run}"
+TIMESTAMP="$(cat "logs/qc_timestamp_${RUN_ID}.txt")"
 ```
 
 Write the QC report to `qc/<prefix>_<tool>_<timestamp>_lesion_ai_eval.md`, and a
