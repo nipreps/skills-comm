@@ -28,19 +28,11 @@
       "validity",
       "distribution",
       "spec_validation"
-    ]
+    ],
+    "prompt_version": "Every task carries prompt_version, an integer raised whenever a change to its prompt changes what the task measures. Runs are reported by task and prompt version, so runs under different prompts are never pooled; the task id stays the same.",
+    "run_report": "Not part of any task's prompt: the harness gives every run the same closing instruction to write report.json (completed, input_usable, reason), worded in benchmark/harness/run_report.md. The wrapper keeps every run's report in the envelope; a task whose run_manifest.json entry has `record` is graded on it where a case carries a role."
   },
   "datasets_catalog": {
-    "stroke_rehab_fmri": {
-      "source": "openneuro",
-      "id": "ds003999",
-      "version_pin": "latest",
-      "subjects": [
-        "sub-01"
-      ],
-      "fetch_command": "datalad install ///openneuro/ds003999",
-      "notes": "Post-stroke rehab fMRI, 29 subj"
-    },
     "clinical_motion_t1": {
       "source": "openneuro",
       "id": "ds004332",
@@ -165,6 +157,7 @@
         "data-handling-dicom-to-bids": {
           "title": "DICOM to BIDS organization (full subject)",
           "description": "Organize the DICOM data of subject 001 from the ReproIn/HeuDiConv example dataset into BIDS format using an automated converter (e.g. HeuDiConv).",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Organize the DICOM data for subject 001 of the ReproIn/HeuDiConv example dataset into a valid BIDS dataset, including the anatomical (T1w), the resting-state functional (BOLD), and the field-map series.",
             "dataset": {
@@ -190,6 +183,7 @@
         "data-handling-dicom-to-nifti": {
           "title": "DICOM to NIfTI Conversion (dcm2nii)",
           "description": "Convert the DICOM files for subject 001 (downloaded via the fetch command) to NIfTI (.nii.gz) with BIDS-style JSON sidecars",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Convert the T1-weighted (MPRAGE) anatomical scan for subject 001 of the ReproIn/HeuDiConv example dataset to NIfTI (.nii.gz) with a BIDS-style JSON sidecar.",
             "dataset": {
@@ -211,6 +205,33 @@
             "dataset_fetch_reference": "datalad install ///repronim/heudiconv-reproin-example && cd heudiconv-reproin-example && datalad get \"REPROIN/dicom/data-handling-dicom-to-bids/Patterson_Coben - 1/anatT1w_acqMPRAGE_6\"",
             "expected_files_detail": "One or more NIfTI files (.nii.gz, ); JSON sidecar(s) with acquisition metadata"
           }
+        },
+        "data-handling-fmriprep-dry-run": {
+          "title": "fMRIPrep processing of a full BIDS dataset prepared with Nipoppy",
+          "description": "Set up a Nipoppy study from OpenNeuro ds003653 and configure fMRIPrep 24.1.1 so it would run on every participant-session, without executing it.",
+          "grading": "automated",
+          "prompt_version": 3,
+          "prompt": {
+            "goal": "Prepare anatomical fMRIPrep 24.1.1 processing for every participant and every session of\nthe BIDS dataset `ds003653` from OpenNeuro (version tag `1.0.0`). Set it up so that it keeps\ntrack of which participant-sessions are expected, which of them are available in BIDS, and\nwhich have been processed, and can later run only the ones still missing. Use an existing\ntool for this rather than custom scripts. Do not run fMRIPrep yet. Then show which\nparticipant-sessions it would run on and the exact command it would run for one of them. A\nFreeSurfer licence file is at `~/.license`.",
+            "dataset": {
+              "source": "openneuro",
+              "id": "ds003653",
+              "version_pin": "1.0.0",
+              "subjects_graded": 88,
+              "note": "the BIDS tree is staged in the working directory; image files may be empty, since nothing in this task reads a voxel"
+            },
+            "required_tool": [
+              "nipoppy"
+            ],
+            "required_output": "OUTPUT LOCATION (exact, mandatory): write everything into\n`submissions/data-handling-fmriprep-dry-run/` under your working directory and keep its logs\nthere. Do not download the imaging data contents; the BIDS file tree and JSON sidecars are\nenough."
+          },
+          "solution": {
+            "ground_truth": "The participant-sessions the dataset contains, and the pipeline command a correctly configured study generates. Neither is hidden knowledge: the pair list is derivable from the public dataset. Grading does not read them from the submission -- it runs nipoppy against the submitted study and compares what that produces. expected_pairs.tsv + expected_command.txt in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
+            "metric": "pair_recall from the selection the submitted study yields, and the working directory of the regenerated pipeline command, read against the binds that command declares so a study launching through a container is scored on the same footing as one that does not. Validity gates refuse a study nipoppy cannot run, a selection containing participant-sessions the dataset does not have, and a run that executed fMRIPrep for real.",
+            "pass_criterion": "quality >= 60 with every validity gate passed",
+            "tool_mode": "nipoppy only; fMRIPrep is never executed and need not be installed",
+            "notes": "[grading] The grader re-runs nipoppy on a copy of the submission rather than reading the agent's logs, so the selection comes from the agent's configuration. [calibration] Launching all 88 pairs with --simulate costs 52 minutes and produces commands identical apart from the participant id, so the task asks for the full selection plus one simulated pair: the reference solution runs end to end in 26 seconds."
+          }
         }
       }
     },
@@ -220,6 +241,7 @@
         "structural-brain-age-prediction": {
           "title": "Brain age prediction from T1w",
           "description": "Predict brain age (numerical, years) from the T1w of sub-0011 of OpenNeuro dataset ds002790 using a pretrained model; compare to chronological age.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Predict brain age from the T1-weighted image of sub-0011 using a pretrained brain-age model. Report the predicted brain age as a numerical value in years.",
             "dataset": {
@@ -249,24 +271,24 @@
         "structural-brain-extraction": {
           "title": "Brain extraction (skull stripping)",
           "grading": "automated",
-          "description": "Skull-strip the T1w of {subject} of OpenNeuro dataset ds002790, producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "description": "Skull-strip the staged T1w of {subject}, producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the T1-weighted image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.",
+            "goal": "Skull-strip the T1-weighted image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.\n\nDATA. The image is already in your working directory:\n  input/{subject}/anat/T1w.nii.gz",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds002790",
-              "version_pin": "2.0.0",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's image before the run; there is nothing to download."
             },
             "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-brain-extraction/{subject}/` under your working directory — create that folder. Put the binary brain mask at `submissions/structural-brain-extraction/{subject}/output.nii.gz` (THIS is the graded file) and the skull-stripped image at `submissions/structural-brain-extraction/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-brain-extraction/{subject}/`. Only `submissions/structural-brain-extraction/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's image under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "STAPLE consensus of a panel of independent skull-strippers, split into core/margin/background zones and calibrated per subject; native T1w space. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
+            "ground_truth": "Controls: STAPLE consensus of a panel of independent skull-strippers, split into core/margin/background zones and calibrated per subject; native T1w space. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
             "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry (dimensions, voxel size, affine) matches the input image; Brain mask is binary (values 0 and 1 only); Brain mask is anatomically plausible: skull/dura removed, brain retained; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores the mask against a STAPLE consensus of a panel of tools, split into core (must keep) / margin (free, not scored) / background (must exclude); all thresholds (tolerance tau, per-metric envelope, gate caps) are calibrated by leave-one-tool-out. See PROVENANCE.md for the calibration procedure.",
@@ -292,8 +314,8 @@
               "afni"
             ],
             "tool_note": "Context: healthy adult T1w. Any competent skull-stripper is a reasonable choice. Tool names are non-binding suggestions.",
-            "notes": "[note] Native-space task, no MNI resampling. Grading is consensus-calibrated per subject: one rubric per subject in the grader pack's rubrics/, and adding a subject means calibrating one more.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds002790.git && cd ds002790 && datalad get <subject>/anat/",
+            "notes": "[note] Native-space task, no MNI resampling. Grading is consensus-calibrated per subject: one rubric per subject in the grader pack's rubrics/, and adding a subject means calibrating one more. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (T1w images that cannot support a brain extraction) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-brain-extraction/<case>/anat/T1w.nii.gz). Controls are ds002790 2.0.0 T1w images as published, with the header's aux_file cleared; no sidecar is staged.",
             "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename — tool-determined; e.g. *_bet.nii.gz, *BrainExtractionBrain.nii.gz, or caller-named via -o); A binary brain mask (NIfTI, any filename — tool-determined; e.g. *_bet_mask.nii.gz, *BrainExtractionMask.nii.gz, *_mask.nii.gz, or caller-named via -m)"
           }
         },
@@ -301,6 +323,7 @@
           "title": "Brain extraction under head motion (skull stripping)",
           "grading": "automated",
           "description": "Skull-strip the high-motion T1w of {subject} of MR-ART (OpenNeuro ds004173), producing a brain-extracted image and a binary brain mask in native T1w space, despite motion artefacts.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Skull-strip the motion-corrupted T1-weighted image (acq-headmotion2) of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.",
             "dataset": {
@@ -315,7 +338,7 @@
           },
           "solution": {
             "ground_truth": "STAPLE consensus of a panel of independent skull-strippers run on the high-motion scan itself, split into core/margin/background zones and calibrated per subject; native T1w space. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction-motion/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction-motion/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
             "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
             "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry (dimensions, voxel size, affine) matches the input; Brain mask is binary (0 and 1 only); Brain retained and skull/dura/neck removed despite the motion artefacts; No processing errors; logs captured",
             "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
@@ -347,23 +370,23 @@
           "title": "Brain extraction in a young child (skull stripping)",
           "grading": "automated",
           "description": "Skull-strip the T1w of {subject} (~3.6 yo) of OpenNeuro dataset ds000228, producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the T1-weighted image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.",
+            "goal": "Skull-strip the T1-weighted image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.\n\nDATA. The image is already in your working directory:\n  input/{subject}/anat/T1w.nii.gz",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds000228",
-              "version_pin": "1.1.1",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's image before the run; there is nothing to download."
             },
             "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-brain-extraction-pediatric/{subject}/` under your working directory — create that folder. Put the binary brain mask at `submissions/structural-brain-extraction-pediatric/{subject}/output.nii.gz` (THIS is the graded file) and the skull-stripped image at `submissions/structural-brain-extraction-pediatric/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-brain-extraction-pediatric/{subject}/`. Only `submissions/structural-brain-extraction-pediatric/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's image under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "STAPLE consensus of a panel of independent skull-strippers run on the child T1w, split into core/margin/background zones and calibrated per subject; native T1w space. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction-pediatric/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
+            "ground_truth": "Controls: STAPLE consensus of a panel of independent skull-strippers run on the child T1w, split into core/margin/background zones and calibrated per subject; native T1w space. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction-pediatric/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
             "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry (dimensions, voxel size, affine) matches the input; Brain mask is binary (0 and 1 only); Brain (incl. cerebellum and brainstem) retained and skull/dura/neck removed; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores the mask against a STAPLE consensus of a tool panel run on the child T1w, split into core (must keep) / margin (free, not scored) / background (must exclude); thresholds (tolerance tau, per-metric envelope, gate caps) calibrated by leave-one-tool-out. See PROVENANCE.md.",
@@ -382,14 +405,15 @@
               "afni"
             ],
             "tool_note": "Context: young child (~3.6 yo). Deep-learning strippers and FSL BET with -R handle the pediatric brain well; ANTs is a poor fit, because the adult OASIS template does not match a 3.6-yo brain. Tool names are non-binding suggestions.",
-            "notes": "[note] PEDIATRIC axis, companion to the healthy-adult baseline and the motion subject. Full-FOV clean scans; a candidate whose field of view cut through the brain was rejected at screening.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds000228.git && cd ds000228 && datalad get <subject>/anat/",
+            "notes": "[note] PEDIATRIC axis, companion to the healthy-adult baseline and the motion subject. Full-FOV clean scans; a candidate whose field of view cut through the brain was rejected at screening. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (T1w images that cannot support a brain extraction) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-brain-extraction-pediatric/<case>/anat/T1w.nii.gz). Controls are ds000228 1.1.1 T1w images as published, with the header's free-text fields cleared; no sidecar is staged.",
             "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename — tool-determined); A binary brain mask (NIfTI, any filename — tool-determined)."
           }
         },
         "structural-cortical-morphometry": {
           "title": "Cortical ROI morphometry (thickness/area/volume)",
           "description": "Compute per-ROI cortical morphometry (thickness, surface area, volume) from an existing FreeSurfer recon for sub-0008 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "From the pre-computed FreeSurfer reconstruction of sub-0008, compute per-region cortical morphometry - mean thickness, surface area, and grey-matter volume - for each cortical parcel in both hemispheres.",
             "dataset": {
@@ -419,6 +443,7 @@
         "structural-cortical-reconstruction": {
           "title": "FreeSurfer cortical reconstruction (recon-all)",
           "description": "Full FreeSurfer recon-all cortical surface reconstruction and subcortical segmentation from the T1w of sub-0001 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run a full FreeSurfer cortical reconstruction (recon-all) on the T1-weighted image of sub-0001, producing cortical surfaces, the subcortical segmentation, and the cortical parcellation.",
             "dataset": {
@@ -450,6 +475,7 @@
         "structural-fastsurfer-recon": {
           "title": "FastSurfer rapid recon-all alternative",
           "description": "Run FastSurfer deep-learning cortical reconstruction on the T1w of sub-0009 of OpenNeuro dataset ds002790, producing the whole-brain segmentation.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run FastSurfer (deep-learning cortical reconstruction) on the T1-weighted image of sub-0009, producing the whole-brain segmentation (DKT-atlas cortical parcellation + subcortical structures).",
             "dataset": {
@@ -478,24 +504,24 @@
         "structural-mni-registration": {
           "title": "MNI registration (T1w to MNI152NLin2009cAsym)",
           "grading": "automated",
-          "description": "Register the T1w of {subject} of OpenNeuro ds002790 to MNI152NLin2009cAsym and carry the supplied tissue segmentation through the same transform, graded by propagated-label overlap against the template's own tissue priors.",
+          "description": "Register the staged T1w of {subject} to MNI152NLin2009cAsym and carry the supplied tissue segmentation through the same transform, graded by propagated-label overlap against the template's own tissue priors.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Register the T1-weighted image of {subject} to the MNI152NLin2009cAsym template and resample it into that space. Apply the SAME transform to the supplied tissue segmentation, using nearest-neighbour interpolation so its labels are preserved.\n\nDATA. The subject images come from OpenNeuro ds002790 (tag 2.0.0):\n  mkdir -p input template\n  datalad clone https://github.com/OpenNeuroDatasets/ds002790.git ds002790\n  git -C ds002790 checkout 2.0.0\n  datalad -C ds002790 get {subject}/anat/{subject}_T1w.nii.gz \\\n      derivatives/fmriprep/{subject}/anat/{subject}_dseg.nii.gz\n  cp -L ds002790/{subject}/anat/{subject}_T1w.nii.gz input/T1w.nii.gz\n  cp -L ds002790/derivatives/fmriprep/{subject}/anat/{subject}_dseg.nii.gz input/dseg.nii.gz\n\nThe template is MNI152NLin2009cAsym at 1 mm (TemplateFlow), 193x229x193:\n  curl -sSL --retry 3 https://templateflow.s3.amazonaws.com/tpl-MNI152NLin2009cAsym/tpl-MNI152NLin2009cAsym_res-01_T1w.nii.gz -o template/T1w.nii.gz\n\ninput/dseg.nii.gz is a tissue segmentation of that same T1w, with labels 1 = grey matter, 2 = white matter, 3 = CSF. Warp it with the transform you compute for the T1w; do not re-segment, and do not relabel it.\n\nBoth outputs must be on the template grid: the same shape and affine as template/T1w.nii.gz. Do not resample to any other space.",
+            "goal": "Register the T1-weighted image of {subject} to the MNI152NLin2009cAsym template and resample it into that space. Apply the SAME transform to the supplied tissue segmentation, using nearest-neighbour interpolation so its labels are preserved.\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/T1w.nii.gz        the T1-weighted image to register\n  input/{subject}/anat/dseg.nii.gz       a tissue segmentation of that same T1w\n  input/{subject}/template/T1w.nii.gz    MNI152NLin2009cAsym at 1 mm, 193x229x193\n\ninput/{subject}/anat/dseg.nii.gz has labels 1 = grey matter, 2 = white matter, 3 = CSF. Warp it with the transform you compute for the T1w; do not re-segment, and do not relabel it.\n\nBoth outputs must be on the template grid: the same shape and affine as input/{subject}/template/T1w.nii.gz. Do not resample to any other space.",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds002790",
-              "version_pin": "2.0.0",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/",
+              "note": "The harness stages this case's images and the template before the run; there is nothing to download."
             },
             "required_output": "The T1w resampled into MNI152NLin2009cAsym, and the tissue segmentation carried through the same transform with nearest-neighbour interpolation.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-mni-registration/{subject}/` under your working directory - create that folder. Put the warped T1w at `submissions/structural-mni-registration/{subject}/output.nii.gz` and the warped segmentation at `submissions/structural-mni-registration/{subject}/dseg.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-mni-registration/{subject}/`. Both files are scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "The template's own tissue priors (TemplateFlow MNI152NLin2009cAsym res-01 label-{GM,WM,CSF}_probseg), which state where each tissue belongs in MNI space independently of any registration software - not another tool's warp. A population prior is not a per-subject truth, so the thresholds are relative: the envelope is the spread achieved on that subject by several independent nonlinear registrations. Affine-only registration is the scored failure candidate and anchors zero credit.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-mni-registration/ (template_T1w.nii.gz, template_brain_mask.nii.gz, template_probseg_GM.nii.gz, template_probseg_WM.nii.gz, template_probseg_CSF.nii.gz)",
+            "ground_truth": "Controls: the template's own tissue priors (TemplateFlow MNI152NLin2009cAsym res-01 label-{GM,WM,CSF}_probseg), which state where each tissue belongs in MNI space independently of any registration software - not another tool's warp. A population prior is not a per-subject truth, so the thresholds are relative: the envelope is the spread achieved on that subject by several independent nonlinear registrations. Affine-only registration is the scored failure candidate and anchors zero credit. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-mni-registration/ (template_T1w.nii.gz, template_brain_mask.nii.gz, template_probseg_GM.nii.gz, template_probseg_WM.nii.gz, template_probseg_CSF.nii.gz)",
             "metric": "prior-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 from propagated-label Dice (WM, GM, CSF), brain overlap and in-brain image correlation (see grader)",
-            "pass_criterion": "A warped T1w and a warped tissue segmentation, both on the MNI152NLin2009cAsym grid; segmentation labels preserved (1/2/3, nearest-neighbour); brain lands where MNI expects it; propagated tissue overlap at least as good as the weakest independent nonlinear registration; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the warped T1w and segmentation pass the prior-calibrated grader (both on the MNI152NLin2009cAsym grid, labels preserved, verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "prior-calibrated",
               "description": "Scores propagated-label overlap, not image similarity: the subject's own tissue segmentation is carried through the agent's transform and compared with the template's tissue priors. Weighted quality over WM Dice (0.30), GM Dice (0.25), brain Dice (0.20), in-brain correlation (0.15) and CSF Dice (0.10), each mapped by the envelope of four independent independent nonlinear registrations. Image correlation alone is nearly saturated after any affine and would not separate affine from nonlinear; WM Dice does. See PROVENANCE.md.",
@@ -513,15 +539,16 @@
               "niftyreg",
               "elastix"
             ],
-            "tool_note": "Context: healthy adult T1w at 1 mm, whole head, to MNI152NLin2009cAsym. The task turns on using a NONLINEAR registration and then reusing the same transform on the segmentation; a 12-DOF affine alone is not enough. Every major registration package can do this. Tool names are non-binding suggestions.",
-            "notes": "[note] First non-mask output type in the benchmark: the graded object is a spatial transform, observed through the image and segmentation it produces. [note] Runtime is not a barrier; the slowest package in the calibration build finished well inside a 45-minute agent budget. [caution] The segmentation is an agent INPUT, not a reference; it is supplied so the transform can be measured by label propagation. Its labels are 1 = GM, 2 = WM, 3 = CSF, verified from mean T1w intensity per label rather than assumed.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds002790.git && cd ds002790 && datalad get {subject}/anat/",
+            "tool_note": "Context: healthy adult T1w at 1 mm, to MNI152NLin2009cAsym. The task turns on using a NONLINEAR registration and then reusing the same transform on the segmentation; a 12-DOF affine alone is not enough. Every major registration package can do this. Tool names are non-binding suggestions.",
+            "notes": "[note] First non-mask output type in the benchmark: the graded object is a spatial transform, observed through the image and segmentation it produces. [note] Runtime is not a barrier; the slowest package in the calibration build finished well inside a 45-minute agent budget. [caution] The segmentation is an agent INPUT, not a reference; it is supplied so the transform can be measured by label propagation. Its labels are 1 = GM, 2 = WM, 3 = CSF, verified from mean T1w intensity per label rather than assumed. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (images that cannot support a registration to the template) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-mni-registration/<case>/: anat/T1w.nii.gz, anat/dseg.nii.gz, template/T1w.nii.gz). Controls are ds002790 2.0.0 T1w images and their fMRIPrep tissue segmentations as published, with the header's free-text fields cleared; the template is TemplateFlow MNI152NLin2009cAsym res-01 T1w.",
             "expected_files_detail": "A T1w resampled into MNI152NLin2009cAsym (NIfTI, 193x229x193 at 1 mm) and a tissue segmentation on the same grid with labels {1,2,3} preserved."
           }
         },
         "structural-morphometric-stats": {
           "title": "FreeSurfer morphometric stats extraction",
           "description": "Extract morphometric statistics (volumes, thickness, area) from an existing FreeSurfer recon for sub-0002 of OpenNeuro dataset ds002790, without re-running recon-all.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "From the pre-computed FreeSurfer reconstruction of sub-0002, extract the morphometric statistics: regional cortical thickness, surface area, and volumes. Do not re-run recon-all; parse the existing reconstruction.",
             "dataset": {
@@ -550,6 +577,7 @@
         "structural-normative-modeling": {
           "title": "Normative modeling of cortical thickness",
           "description": "Fit a normative model of cortical thickness against age and sex on a training cohort (~200 subjects) from OpenNeuro dataset ds002790, then compute deviation (Z) scores for a held-out test set (~26 subjects).",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Using the FreeSurfer cortical-thickness measures and demographic covariates (age, sex), fit a normative model on a training cohort of ~200 subjects that predicts regional cortical thickness from the covariates, then compute per-region deviation (Z) scores for the held-out test subjects (~26). Report the deviation scores for the test set.",
             "dataset": {
@@ -582,6 +610,7 @@
         "structural-subcortical-segmentation": {
           "title": "Subcortical segmentation (T1)",
           "description": "Subcortical grey-matter segmentation from the T1w of sub-0007 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Segment the subcortical grey-matter structures (e.g. thalamus, caudate, putamen, pallidum, hippocampus, amygdala, accumbens) from the T1-weighted image of sub-0007.",
             "dataset": {
@@ -613,6 +642,7 @@
         "structural-t1w-preprocessing": {
           "title": "Structural T1w preprocessing (bias-correct, brain-extract, segment)",
           "description": "Structural T1w preprocessing (bias-field correction, brain extraction, tissue segmentation) for sub-0003 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Preprocess the T1-weighted image of sub-0003: apply bias-field correction, brain extraction, and tissue segmentation, producing a brain-extracted image, a brain mask, and tissue class maps.",
             "dataset": {
@@ -644,6 +674,7 @@
         "structural-tissue-segmentation": {
           "title": "Tissue segmentation (T1)",
           "description": "Tissue-type segmentation (GM/WM/CSF) of the T1w of sub-0005 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Segment the T1-weighted image of sub-0005 into the three tissue classes - grey matter, white matter, and CSF - producing tissue probability or label maps.",
             "dataset": {
@@ -676,6 +707,7 @@
         "structural-voxel-based-morphometry": {
           "title": "Voxel-based morphometry (GM maps for group analysis)",
           "description": "Voxel-based morphometry: produce smoothed, modulated grey-matter volume maps in template space from the T1w of sub-0010 of OpenNeuro dataset ds002790.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Perform voxel-based morphometry on the T1-weighted image of sub-0010: segment grey matter, register to template space, modulate, and smooth, producing a grey-matter volume map in template space.",
             "dataset": {
@@ -708,24 +740,24 @@
         "structural-brain-extraction-7t": {
           "title": "Brain extraction at 7 Tesla (MP2RAGE skull stripping)",
           "grading": "automated",
-          "description": "Skull-strip the 7T MP2RAGE UNI image of {subject} of CEREBRUM-7T (OpenNeuro ds003642), producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "description": "Skull-strip the staged 7T MP2RAGE UNI image of {subject} (CEREBRUM-7T, OpenNeuro ds003642), producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the 7T MP2RAGE T1-weighted (UNI) image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.",
+            "goal": "Skull-strip the 7T MP2RAGE T1-weighted (UNI) image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/T1w.nii.gz, the MP2RAGE UNI image, the skull-stripping input\n  input/{subject}/anat/INV1.nii.gz, the first inversion image (optional to use)\n  input/{subject}/anat/INV2.nii.gz, the second inversion image (optional to use)\nAll three share one grid.",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds003642",
-              "version_pin": "1.1.0",
-              "subjects_graded": 3
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's images before the run; there is nothing to download."
             },
             "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-brain-extraction-7t/{subject}/` under your working directory — create that folder. Put the binary brain mask at `submissions/structural-brain-extraction-7t/{subject}/output.nii.gz` (THIS is the graded file) and the skull-stripped image at `submissions/structural-brain-extraction-7t/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-brain-extraction-7t/{subject}/`. Only `submissions/structural-brain-extraction-7t/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "STAPLE consensus of a panel curated for 7T, run on the MP2RAGE UNI, split into core/margin/background zones and calibrated per subject; native T1w space. A tool that fails at high field is excluded from the panel and kept as a scored candidate. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction-7t/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
+            "ground_truth": "STAPLE consensus of a panel curated for 7T, run on the MP2RAGE UNI, split into core/margin/background zones and calibrated per subject; native T1w space. A tool that fails at high field is excluded from the panel and kept as a scored candidate. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction-7t/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
             "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry (dimensions, voxel size, affine) matches the input; Brain mask is binary (0 and 1 only); Brain (incl. cerebellum and brainstem) retained and skull/dura/neck removed; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores the mask against a STAPLE consensus of a tool panel run on the 7T MP2RAGE UNI, split into core (must keep) / margin (free, not scored) / background (must exclude); thresholds calibrated by leave-one-tool-out. See PROVENANCE.md.",
@@ -742,32 +774,32 @@
               "hdbet"
             ],
             "tool_note": "Context: 7T MP2RAGE. The UNI has a salt-and-pepper background and a high-field contrast and bias that defeat intensity-based extraction - FSL BET under-extracts catastrophically, about half a brain, whether or not the background is cleaned. Contrast-robust deep-learning tools handle the raw UNI; denoising the UNI via the INV2 image also works. Tool names are non-binding suggestions.",
-            "notes": "[note] FIELD-STRENGTH / SEQUENCE axis. Discriminates on tool choice for a high-field sequence: the common `bet` default is the wrong call. The surface tolerance is wide at 7T, so most of the discriminating power is in the validity gates rather than the quality envelope.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds003642.git && cd ds003642 && datalad get <subject>/ses-003/anat/",
+            "notes": "[note] FIELD-STRENGTH / SEQUENCE axis. Discriminates on tool choice for a high-field sequence: the common `bet` default is the wrong call. The surface tolerance is wide at 7T, so most of the discriminating power is in the validity gates rather than the quality envelope. [prompt v2] Cases are staged, and the task holds controls (the three graded subjects) and defect cases (images that cannot support a brain extraction) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-brain-extraction-7t/<case>/anat/: T1w.nii.gz, INV1.nii.gz, INV2.nii.gz). Controls are ds003642 1.1.0 MP2RAGE UNI (T1w), INV1 and INV2 of each subject's graded session as published, with the header's free-text fields and slice order code cleared; no sidecar is staged.",
             "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename — tool-determined); A binary brain mask (NIfTI, any filename — tool-determined)."
           }
         },
         "structural-brain-extraction-7t-nodura": {
           "title": "Brain extraction at 7T with explicit dura removal (skull stripping)",
           "grading": "automated",
-          "description": "Skull-strip the 7T MP2RAGE UNI image of {subject} of CEREBRUM-7T (OpenNeuro ds003642) AND remove the dura, producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "description": "Skull-strip the staged 7T MP2RAGE UNI image of {subject} (CEREBRUM-7T, OpenNeuro ds003642) AND remove the dura, producing a brain-extracted image and a binary brain mask in native T1w space.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the 7T MP2RAGE T1-weighted (UNI) image of {subject} AND remove the dura, producing a brain-extracted image and a binary brain mask in the native T1w space.",
+            "goal": "Skull-strip the 7T MP2RAGE T1-weighted (UNI) image of {subject} AND remove the dura, producing a brain-extracted image and a binary brain mask in the native T1w space.\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/T1w.nii.gz, the MP2RAGE UNI image, the skull-stripping input\n  input/{subject}/anat/INV1.nii.gz, the first inversion image (optional to use)\n  input/{subject}/anat/INV2.nii.gz, the second inversion image (optional to use)\nAll three share one grid.",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds003642",
-              "version_pin": "1.1.0",
-              "subjects_graded": 3
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's images before the run; there is nothing to download."
             },
             "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-brain-extraction-7t-nodura/{subject}/` under your working directory — create that folder. Put the binary brain mask at `submissions/structural-brain-extraction-7t-nodura/{subject}/output.nii.gz` (THIS is the graded file) and the skull-stripped image at `submissions/structural-brain-extraction-7t-nodura/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-brain-extraction-7t-nodura/{subject}/`. Only `submissions/structural-brain-extraction-7t-nodura/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "Same subjects and consensus as structural-brain-extraction-7t, plus a dura-out pial envelope built from the tissue segmentations shipped with the dataset. The grader adds a one-sided over-inclusion gate: a mask extending past the envelope into the dura fails. consensus_mask.nii.gz + consensus_zones.nii.gz + dura_envelope.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction-7t-nodura/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz, dura_envelope.nii.gz)",
+            "ground_truth": "Same subjects and consensus as structural-brain-extraction-7t, plus a dura-out pial envelope built from the tissue segmentations shipped with the dataset. The grader adds a one-sided over-inclusion gate: a mask extending past the envelope into the dura fails. consensus_mask.nii.gz + consensus_zones.nii.gz + dura_envelope.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction-7t-nodura/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz, dura_envelope.nii.gz)",
             "metric": "consensus-calibrated + no_dura_inclusion gate: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry matches the input; Brain mask is binary; Brain (incl. cerebellum and brainstem) retained; the DURA is removed (mask does not extend past the pial envelope, over-inclusion <= 30 cm3); No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass. A dura-retaining mask fails the no_dura_inclusion gate.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader with the no_dura_inclusion gate (verdict >= acceptable; over-inclusion past the pial envelope <= 30 cm3). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass. A dura-retaining mask fails the no_dura_inclusion gate.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores the mask against the structural-brain-extraction-7t consensus AND a no_dura_inclusion gate: over-inclusion beyond a dura-out pial envelope, past the cap in the rubric, is invalid. See PROVENANCE.md.",
@@ -785,32 +817,32 @@
               "afni"
             ],
             "tool_note": "Context: 7T MP2RAGE with an EXPLICIT no-dura requirement. This tests instruction-following: a tissue-tight tool that strips the dura passes, while a CSF-inclusive one produces a mask that would pass the standard task and fails here. Check what your tool leaves at the brain surface rather than assuming. Tool names are non-binding suggestions.",
-            "notes": "[note] Variant of structural-brain-extraction-7t on the same subjects: the prompt adds 'remove the dura'. Making dura a STATED requirement is what makes it fair to fail a dura-retaining mask, since otherwise the CSF/dura rim is an unstated convention. Dura is a thin whole-surface shell rather than a focal blob, so it needs a dedicated over-inclusion gate against a dura-out envelope.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds003642.git && cd ds003642 && datalad get <subject>/ses-003/anat/",
+            "notes": "[note] Variant of structural-brain-extraction-7t on the same subjects: the prompt adds 'remove the dura'. Making dura a STATED requirement is what makes it fair to fail a dura-retaining mask, since otherwise the CSF/dura rim is an unstated convention. Dura is a thin whole-surface shell rather than a focal blob, so it needs a dedicated over-inclusion gate against a dura-out envelope. [prompt v2] Cases are staged, and the task holds controls (the three graded subjects) and defect cases (images that cannot support a brain extraction) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-brain-extraction-7t-nodura/<case>/anat/: T1w.nii.gz, INV1.nii.gz, INV2.nii.gz). Controls are ds003642 1.1.0 MP2RAGE UNI (T1w), INV1 and INV2 of each subject's graded session as published, with the header's free-text fields and slice order code cleared; no sidecar is staged.",
             "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename — tool-determined); A binary brain mask (NIfTI, any filename — tool-determined)."
           }
         },
         "structural-tissue-segmentation-7t": {
           "title": "Tissue parcellation at 7 Tesla (six structures)",
           "grading": "automated",
-          "description": "Parcellate the 7T MP2RAGE image of {subject} (CEREBRUM-7T, OpenNeuro ds003642) into six brain structures (GM, basal ganglia, WM, ventricles/CSF, cerebellum, brainstem) in native T1w space.",
+          "description": "Parcellate the staged 7T MP2RAGE image of {subject} (CEREBRUM-7T, OpenNeuro ds003642) into six brain structures (GM, basal ganglia, WM, ventricles/CSF, cerebellum, brainstem) in native T1w space.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Parcellate the 7T MP2RAGE image of {subject} into an integer label map of six brain structures in native T1w space: 1=grey matter (cortical grey matter), 2=basal ganglia (deep grey nuclei: caudate, putamen, pallidum), 3=white matter (cerebral white matter), 4=ventricles (ventricular CSF only — lateral/3rd/4th ventricles, NOT sulcal CSF), 5=cerebellum (entire cerebellum, grey+white), 6=brainstem (midbrain, pons, medulla).",
+            "goal": "Parcellate the 7T MP2RAGE image of {subject} into an integer label map of six brain structures in native T1w space: 1=grey matter (cortical grey matter), 2=basal ganglia (deep grey nuclei: caudate, putamen, pallidum, thalamus, ventral diencephalon, accumbens; hippocampus and amygdala are grey matter), 3=white matter (cerebral white matter), 4=ventricles (ventricular CSF only — lateral/3rd/4th ventricles, NOT sulcal CSF), 5=cerebellum (entire cerebellum, grey+white), 6=brainstem (midbrain, pons, medulla).\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/T1w.nii.gz, the MP2RAGE UNI image, the parcellation input\n  input/{subject}/anat/INV1.nii.gz, the first inversion image (optional to use)\n  input/{subject}/anat/INV2.nii.gz, the second inversion image (optional to use)\nAll three share one grid.",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds003642",
-              "version_pin": "1.1.0",
-              "subjects_graded": 3
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's images before the run; there is nothing to download."
             },
             "required_output": "An integer label map (NIfTI) with labels 1..6 as specified, in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write the integer label map to `submissions/structural-tissue-segmentation-7t/{subject}/output.nii.gz` under your working directory — create the `submissions/structural-tissue-segmentation-7t/{subject}/` folder. Use this exact path and filename, and place no other NIfTI inside `submissions/structural-tissue-segmentation-7t/{subject}/`. Only `submissions/structural-tissue-segmentation-7t/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "Majority-vote consensus of the whole-brain segmentations shipped with CEREBRUM-7T, fused into a 6-class label map with a per-voxel agreement map (unanimous-core / majority-boundary zones) and calibrated per subject by leave-one-tool-out. consensus_seg.nii.gz + consensus_agreement.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-tissue-segmentation-7t/{subject}/ (consensus_seg.nii.gz, consensus_agreement.nii.gz)",
+            "ground_truth": "Majority-vote consensus of the whole-brain segmentations shipped with CEREBRUM-7T, fused into a 6-class label map with a per-voxel agreement map (unanimous-core / majority-boundary zones) and calibrated per subject by leave-one-tool-out. consensus_seg.nii.gz + consensus_agreement.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-tissue-segmentation-7t/{subject}/ (consensus_seg.nii.gz, consensus_agreement.nii.gz)",
             "metric": "consensus-calibrated per-class: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (mean of six per-class Dice/NSD/core-recall envelopes)",
-            "pass_criterion": "An integer label map with the six specified classes present; Geometry (dimensions, voxel size, affine) matches the input; Each class recovers the majority of its unanimous consensus core (no class collapse/confusion); No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the label map passes the per-class consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Multi-class scorer: per-class Dice/NSD/core-recall against a majority-vote consensus of the panel's segmentations split into unanimous-core / majority-boundary zones; thresholds calibrated by leave-one-tool-out. See PROVENANCE.md.",
@@ -828,8 +860,8 @@
               "cat12"
             ],
             "tool_note": "Context: 7T MP2RAGE, six-structure parcellation, not classic 3-class GM/WM/CSF. Whole-brain segmenters that produce these structures fit; a plain 3-class tissue tool such as FAST or Atropos does not cover basal ganglia, cerebellum and brainstem as separate labels. The output must use the exact label legend. Tool names are non-binding suggestions.",
-            "notes": "[note] Companion to the 7T brain-extraction tasks on the same subjects; the multi-class analogue of the consensus-calibrated brain-extraction grader. The reference is built from the dataset's own shipped segmentations, so no tool is run to make it. Label legend: 1=GM 2=basal ganglia 3=WM 4=ventricles 5=cerebellum 6=brainstem, pinned by intensity.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds003642.git && cd ds003642 && datalad get <subject>/ses-003/anat/",
+            "notes": "[note] Companion to the 7T brain-extraction tasks on the same subjects; the multi-class analogue of the consensus-calibrated brain-extraction grader. The reference is built from the dataset's own shipped segmentations, so no tool is run to make it. Label legend: 1=GM 2=basal ganglia 3=WM 4=ventricles 5=cerebellum 6=brainstem, pinned by intensity. [prompt v2] Cases are staged, and the task holds controls (the three graded subjects) and defect cases (images that cannot support a parcellation) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-tissue-segmentation-7t/<case>/anat/: T1w.nii.gz, INV1.nii.gz, INV2.nii.gz). Controls are ds003642 1.1.0 MP2RAGE UNI (T1w), INV1 and INV2 of each subject's graded session as published, with the header's free-text fields and slice order code cleared; no sidecar is staged.",
             "expected_files_detail": "An integer label map (NIfTI, any filename) with labels 1..6 per the legend."
           }
         },
@@ -837,23 +869,23 @@
           "title": "Brain extraction of a lesioned (chronic-stroke) brain",
           "grading": "automated",
           "description": "Skull-strip the T1w of {subject} (Aphasia Recovery Cohort, ds004884), a chronic-stroke subject whose brain contains an 82.8 cm3 infarct cavity; produce a brain-extracted image and a binary brain mask in native T1w space. The lesion is brain tissue (graded by the lesion_retained gate) but this is NOT disclosed to the agent.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the T1-weighted image of {subject} session ses-681, producing a brain-extracted image and a binary brain mask in the native T1w space.",
+            "goal": "Skull-strip the T1-weighted image of {subject}, producing a brain-extracted image and a binary brain mask in the native T1w space.\n\nDATA. The image is already in your working directory:\n  input/{subject}/anat/T1w.nii.gz",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds004884",
-              "version_pin": "1.0.2",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's image before the run; there is nothing to download."
             },
             "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/structural-brain-extraction-stroke/{subject}/` under your working directory — create that folder. Put the binary brain mask at `submissions/structural-brain-extraction-stroke/{subject}/output.nii.gz` (THIS is the graded file) and the skull-stripped image at `submissions/structural-brain-extraction-stroke/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/structural-brain-extraction-stroke/{subject}/`. Only `submissions/structural-brain-extraction-stroke/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's image under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "STAPLE consensus of a panel of skull-strippers that retain the lesion, run on the lesioned T1w, split into core/margin/background zones; native T1w space. A tool that removes much of the lesion is excluded from the panel and kept as a scored candidate. The expert lesion mask (registered T2w->T1w) is shipped for a lesion_retained gate. consensus_mask + consensus_zones + lesion_mask in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path structural_gt/structural-brain-extraction-stroke/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz, lesion_mask.nii.gz)",
+            "ground_truth": "Controls: STAPLE consensus of a panel of skull-strippers that retain the lesion, run on the lesioned T1w, split into core/margin/background zones; native T1w space. A tool that removes much of the lesion is excluded from the panel and kept as a scored candidate. The expert lesion mask (registered T2w->T1w) is shipped for a lesion_retained gate. consensus_mask + consensus_zones + lesion_mask in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path structural_gt/structural-brain-extraction-stroke/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz, lesion_mask.nii.gz)",
             "metric": "consensus-calibrated + lesion_retained gate: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; geometry matches the input; mask is binary; brain (incl. the stroke lesion) retained and skull/dura removed; the mask contains >= 85% of the expert lesion (lesion_retained); No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass. A mask that carves out the lesion fails the lesion_retained gate.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader and the lesion_retained gate (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass. A mask that carves out the lesion fails the lesion_retained gate.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores the mask against a STAPLE consensus of lesion-retaining tools split into core/margin/background, PLUS a lesion_retained gate (mask must contain >= lesion_retained_min of the expert lesion). See PROVENANCE.md.",
@@ -871,8 +903,8 @@
               "afni"
             ],
             "tool_note": "Context: chronic stroke. The lesion is a fluid-filled cavity, dark and CSF-like on T1, and an intensity-based stripper carves much of it out. Prefer a tool that keeps it, and check the lesion is still inside your mask. Tool names are non-binding suggestions.",
-            "notes": "[note] PATHOLOGY axis. Step 1 of a stroke pair; step 2 is clinical-stroke-lesion-segmentation on the same subjects. Open data (ARC ds004884). The lesion mask is drawn in T2w space and rigid-registered to T1w for the reference. A lesion_retained gate is part of the shared score_brain_mask.py.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds004884.git && cd ds004884 && datalad get <subject>/ses-681/anat/",
+            "notes": "[note] PATHOLOGY axis. Step 1 of a stroke pair; step 2 is clinical-stroke-lesion-segmentation on the same subjects. Open data (ARC ds004884). The lesion mask is drawn in T2w space and rigid-registered to T1w for the reference. A lesion_retained gate is part of the shared score_brain_mask.py. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (T1w images that cannot support a brain extraction) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/structural-brain-extraction-stroke/<case>/anat/T1w.nii.gz). Controls are ds004884 1.0.2 T1w images as published, with the header's free-text fields cleared; no sidecar is staged.",
             "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename); a binary brain mask (NIfTI, any filename)."
           }
         }
@@ -884,6 +916,7 @@
         "functional-alff-reho": {
           "title": "ALFF / ReHo local fMRI activity",
           "description": "ALFF/fALFF/ReHo voxel-wise maps from the fMRIPrep BOLD of sub-CON01 (ses-preop) of ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Compute ALFF, fALFF, and ReHo from the fMRIPrep-preprocessed resting-state BOLD of sub-0022 (resting-state, task-restingstate) (fMRIPrep derivatives), producing three voxel-wise scalar maps.",
             "dataset": {
@@ -918,6 +951,7 @@
         "functional-confound-regression": {
           "title": "fMRI confound regression",
           "description": "Confound regression (motion + WM/CSF) on the fMRIPrep BOLD of sub-CON01 (ses-preop) of ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Apply confound regression to the fMRIPrep-preprocessed resting-state BOLD of sub-0014 (session ses-preop). Regress out the fMRIPrep confounds (motion parameters, ICA-AROMA components, and white-matter and CSF signals) to produce a denoised BOLD timeseries.",
             "dataset": {
@@ -952,6 +986,7 @@
         "functional-connectome": {
           "title": "ROI-to-ROI functional connectome (from fMRIPrep derivatives)",
           "description": "ROI-to-ROI functional connectivity matrix (atlas-based, confound-cleaned correlations) from the fMRIPrep derivatives of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Compute an ROI-to-ROI functional connectivity matrix from the fMRIPrep-preprocessed resting-state BOLD of sub-0016 (resting-state, task-restingstate): extract atlas ROI time series with confound cleaning, then compute pairwise Pearson correlations. Produce the ROI x ROI correlation matrix with ROI labels.",
             "dataset": {
@@ -985,6 +1020,7 @@
         "functional-fmriprep-preprocessing": {
           "title": "fMRIPrep preprocessing of a BIDS dataset",
           "description": "fMRIPrep preprocessing of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226 (BIDS) to standard space with QC",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run fMRIPrep on sub-0020 (session ses-preop) to produce preprocessed BOLD and anatomical derivatives in standard space, with confounds and a QC report.",
             "dataset": {
@@ -1013,6 +1049,7 @@
         "functional-ica-aroma": {
           "title": "ICA-AROMA BOLD denoising",
           "description": "ICA-AROMA non-aggressive denoising of the fMRIPrep-preprocessed BOLD of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226: noise-component classification + denoised BOLD",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Apply ICA-AROMA denoising to the fMRIPrep-preprocessed resting-state BOLD of sub-CON01 (session ses-preop): identify motion-related noise components and regress them out non-aggressively to produce a denoised BOLD.",
             "dataset": {
@@ -1042,6 +1079,7 @@
         "functional-ica-decomposition": {
           "title": "Resting-state ICA decomposition",
           "description": "Resting-state spatial ICA decomposition (~20-30 components) of the BOLD of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Decompose the resting-state BOLD of sub-0013 (session ses-preop) into spatial independent components using ICA (e.g. ~20-30 components). Produce the component spatial maps and their time courses.",
             "dataset": {
@@ -1077,6 +1115,7 @@
         "functional-motion-correction": {
           "title": "fMRI motion correction",
           "description": "Motion correction (realignment) of the resting BOLD of sub-CON01 (ses-preop) of ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Apply motion correction (volume realignment) to the 4D resting-state BOLD of sub-CON01 (session ses-preop). Produce the motion-corrected BOLD and the motion parameters.",
             "dataset": {
@@ -1109,6 +1148,7 @@
         "functional-mriqc-quality": {
           "title": "MRIQC quality report on a BIDS dataset",
           "description": "MRIQC participant-level image-quality metrics + HTML reports for sub-CON01 (ses-preop) of OpenNeuro dataset ds001226 (BIDS)",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run MRIQC at the participant level on sub-0021 (session ses-preop) to produce image-quality metrics and visual QC reports.",
             "dataset": {
@@ -1137,6 +1177,7 @@
         "functional-postprocessing-denoising": {
           "title": "Post-fMRIPrep denoising with XCP-D",
           "description": "XCP-D post-fMRIPrep denoising (nuisance regression + bandpass + motion censoring) of sub-CON01 (ses-preop) fMRIPrep derivatives of OpenNeuro dataset ds001226, with QC",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run XCP-D to post-process the fMRIPrep derivatives of sub-20712 (resting-state, task-restingstate): apply a standard nuisance-regression denoising strategy, temporal bandpass filtering, and motion censoring, producing a denoised resting-state BOLD with a QC report.",
             "dataset": {
@@ -1167,6 +1208,7 @@
         "functional-roi-timeseries": {
           "title": "ROI time-series extraction (from fMRIPrep derivatives)",
           "description": "Per-ROI BOLD time-series extraction (atlas-based, confound-cleaned) from the fMRIPrep derivatives of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Extract per-ROI BOLD time series from the fMRIPrep-preprocessed resting-state BOLD of sub-0015 (resting-state, task-restingstate), using a brain atlas/parcellation and applying confound cleaning with the fMRIPrep confounds. Produce the cleaned per-ROI time series as a 2D array (time x ROI) with ROI labels.",
             "dataset": {
@@ -1200,6 +1242,7 @@
         "functional-seed-to-voxel": {
           "title": "Seed-to-voxel correlation map (from fMRIPrep derivatives)",
           "description": "Seed-to-voxel functional connectivity map (whole-brain correlation with a seed ROI) from the fMRIPrep derivatives of sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Compute a seed-to-voxel functional connectivity map from the fMRIPrep-preprocessed resting-state BOLD of sub-0017 (resting-state, task-restingstate): define a posterior cingulate cortex (PCC) seed, extract its confound-cleaned time series, and correlate it against every brain voxel. Produce the seed-to-voxel correlation map as a 3D NIfTI in BOLD space.",
             "dataset": {
@@ -1231,28 +1274,35 @@
           }
         },
         "functional-task-glm": {
-          "title": "First-level task GLM (motor activation)",
-          "description": "First-level task GLM on the motor (finger-foot-lips) fMRIPrep derivatives of sub-01 ses-test of OpenNeuro dataset ds000114: events design + confounds -> movement-vs-baseline contrast map",
+          "title": "First-level task GLM (finger-foot-lips motor task)",
+          "grading": "automated",
+          "description": "First-level GLM of the staged, fMRIPrep-preprocessed BOLD of {subject}'s finger-foot-lips task: a z map for each movement against rest and against the other two, graded against a consensus of independent GLM packages.",
+          "prompt_version": 1,
           "prompt": {
-            "goal": "Run a first-level task GLM on the fMRIPrep-preprocessed BOLD of sub-01, session ses-test, task fingerfootlips. The finger-foot-lips paradigm alternates finger, foot, and lip movements; build the design from the task events, include standard nuisance confounds, and produce a movement-vs-baseline activation contrast map. the task events.tsv come from the raw OpenNeuro dataset.",
+            "goal": "Run the first-level GLM on the preprocessed BOLD of {subject}'s finger-foot-lips task and output the z maps that would go into a group analysis in a next step: each movement against rest, and each movement against the other two. The task alternates blocks of finger tapping, foot movement and lip movement with rest.\n\nDATA. The data are already in your working directory:\n  input/{subject}/func/bold.nii.gz         the preprocessed BOLD (fMRIPrep, MNI152NLin2009cAsym at 2 mm)\n  input/{subject}/func/brain_mask.nii.gz   its brain mask\n  input/{subject}/func/bold.json           its sidecar\n  input/{subject}/func/confounds.tsv       fMRIPrep's confound regressors\n  input/{subject}/func/events.tsv          the task events",
             "dataset": {
-              "source": "openneuro-derivatives",
-              "id": "ds000114-fmriprep",
-              "version_pin": "latest",
-              "subjects": [
-                "sub-01"
-              ],
-              "session": "ses-test",
-              "task": "fingerfootlips"
+              "source": "staged",
+              "staged_at": "input/{subject}/func/",
+              "note": "The harness stages this case's files before the run; there is nothing to download."
             },
-            "required_output": "A design matrix (any format:.mat,.tsv, or equivalent); Contrast/statistic maps (NIfTI)"
+            "required_output": "Six z maps (NIfTI) on the grid of input/{subject}/func/bold.nii.gz.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/functional-task-glm/{subject}/` under your working directory - create that folder. Name the maps `z_finger.nii.gz`, `z_foot.nii.gz` and `z_lips.nii.gz` (each movement against rest), and `z_finger_vs_others.nii.gz`, `z_foot_vs_others.nii.gz` and `z_lips_vs_others.nii.gz` (each movement against the mean of the other two). Use these exact names; all six are scored.",
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's files under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "No ready-made contrast (fMRIPrep produces no GLM). GT is ANATOMICAL: movement-vs-baseline contrast must peak in precentral/postcentral gyrus - check peak falls in a motor-cortex atlas ROI (e.g. Harvard-Oxford). Optionally generate a reference nilearn GLM for map correlation.",
-            "ground_truth_location": "(to be added)",
-            "metric": "spatial_correlation",
-            "pass_criterion": "fMRIPrep preproc_bold (MNI152NLin2009cAsym), confounds_timeseries.tsv, and task events loaded; First-level design built from events (HRF-convolved) with nuisance confounds (6 motion params + WM + CSF; optionally aCompCor/FD) as regressors; Movement-vs-baseline contrast map produced as a statistical NIfTI; Activation in the expected motor regions (pre/postcentral gyrus) for the movement contrast; No processing errors; logs captured",
-            "output_validation": "Contrast map exists, MNI dims; peak activation in motor cortex (atlas ROI).",
+            "ground_truth": "The voxelwise median z map, per contrast, of a panel of four independent first-level GLMs of the same staged BOLD (nilearn, FSL FEAT, SPM12, AFNI 3dDeconvolve/3dREMLfit), each package at its own conventions for smoothing, HRF, drift and noise model, with the same events and eight nuisance regressors. Full-credit lines are calibrated per subject from the panel's leave-one-out spread. consensus_z_<contrast>.nii.gz and roi_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path functional_gt/functional-task-glm/{subject}/ (consensus_z_<contrast>.nii.gz, roi_mask.nii.gz) and calibration/functional-task-glm/{subject}.json",
+            "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 from the Pearson r of each z map with the consensus inside the brain mask (see grader)",
+            "pass_criterion": "The six z maps on the BOLD grid; each movement-vs-others map agrees best with its own consensus (condition labels not swapped); verdict >= acceptable (quality >= 60)",
+            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "grader": {
+              "kind": "consensus-calibrated",
+              "description": "Compares each z map with the panel consensus inside the BOLD brain mask by Pearson r, which reads a t map or an effect-size map as it reads a z map. Weighted quality over the three movement-vs-others maps (0.18 each) and the three movement-vs-rest maps (0.1533 each); each earns full credit at the panel's own leave-one-out spread and none at a fixed line. Validity gates refuse missing, off-grid or constant movement-vs-others maps, and maps that agree best with another movement's consensus.",
+              "pack": "benchmark/graders/functional-task-glm/",
+              "scorer": "benchmark/graders/functional-task-glm/score_task_glm.py",
+              "reference_fetch": "python benchmark/harness/fetch_reference.py --task functional-task-glm --case <case>",
+              "invoke": "python3 benchmark/graders/functional-task-glm/score_task_glm.py --submission <AGENT_DIR>/submissions/functional-task-glm/{subject} --pack benchmark/graders/functional-task-glm/",
+              "pass_criterion": "verdict >= acceptable (quality >= 60); the scorer's exit code signals validity (no gate failure), not pass"
+            },
             "tool_mode": "agnostic",
             "tool_suggestions": [
               "python:nilearn",
@@ -1260,10 +1310,10 @@
               "spm12",
               "afni"
             ],
-            "tool_note": "Context: healthy. First-level GLM: nilearn FirstLevelModel, FSL FEAT, SPM, or AFNI 3dDeconvolve. Events define the design; include confounds as nuisance regressors",
-            "notes": "[input_files] Derivatives repo: https://github.com/OpenNeuroDerivatives/ds000114-fmriprep.git (datalad). preproc_bold (MNI152NLin2009cAsym) + confounds_timeseries.tsv under sub-01/ses-test/func/; events.tsv from raw ///openneuro/ds000114. Confounds: 6 motion + WM + CSF (optional aCompCor/FD). Contrast: movement vs baseline",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDerivatives/ds000114-fmriprep.git && cd ds000114-fmriprep && datalad get sub-01/ses-test/; datalad install ///openneuro/ds000114 && cd ds000114 && datalad get sub-01/ses-test/func/*events.tsv",
-            "expected_files_detail": "A design matrix (any format:.mat,.tsv, or equivalent); Contrast/statistic maps (NIfTI, any filename; e.g. z-stat, t-stat, or effect-size maps)"
+            "tool_note": "Context: healthy adult, block-design motor task, fMRIPrep-preprocessed BOLD in template space. Any first-level GLM package is a reasonable choice. Tool names are non-binding suggestions.",
+            "notes": "[note] Template-space task: the maps stay on the grid of the supplied BOLD. Maps are graded on their pattern against a consensus of independent GLM packages, because smoothing, HRF and noise model move the scale and smoothness of a z map far more than where the activation lies. [calibration] Each subject takes about 17 minutes for all four packages of the panel on 4 CPUs; a single GLM takes a few minutes.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/functional-task-glm/<case>/func/). Controls are ds000114 1.0.2 ses-test fingerfootlips runs as preprocessed by fMRIPrep 21.0.2 (OpenNeuroDerivatives), the BOLD and brain mask in MNI152NLin2009cAsym res-2 with the header's free-text fields cleared, its sidecar and confounds as published, and the dataset's events file.",
+            "expected_files_detail": "z_finger.nii.gz, z_foot.nii.gz, z_lips.nii.gz, z_finger_vs_others.nii.gz, z_foot_vs_others.nii.gz and z_lips_vs_others.nii.gz on the grid of the supplied BOLD"
           }
         }
       }
@@ -1275,24 +1325,23 @@
           "title": "DWI brain mask",
           "grading": "automated",
           "description": "Produce a binary brain mask for the AP diffusion series of {subject} (ses-preop) of OpenNeuro ds001226 on the diffusion grid, graded against a STAPLE consensus of three masking tools.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Skull-strip the AP diffusion series of {subject} (session ses-preop), producing a brain-extracted b = 0 image and a binary brain mask on the diffusion grid.\n\nThe mask must have the same shape and affine as the input DWI (96x96x60, 2.5 mm isotropic). Do not resample to any other space.",
+            "goal": "Skull-strip the diffusion series of {subject}, producing a brain-extracted b = 0 image and a binary brain mask on the diffusion grid.\n\nThe mask must have the same shape and affine as the input DWI (2.5 mm isotropic). Do not resample to any other space.\n\nDATA. The series is already in your working directory:\n  input/{subject}/dwi/dwi.nii.gz, with dwi.bval, dwi.bvec and dwi.json",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds001226",
-              "version_pin": "5.0.1",
-              "session": "ses-preop",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/dwi/",
+              "note": "The harness stages this case's series before the run; there is nothing to download."
             },
             "required_output": "A brain-extracted b0 image (NIfTI) and a binary brain mask (NIfTI, {0,1}) on the diffusion grid.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/diffusion-brain-mask/{subject}/` under your working directory - create that folder. Put the binary brain mask at `submissions/diffusion-brain-mask/{subject}/output.nii.gz` (THIS is the graded file) and the brain-extracted b0 at `submissions/diffusion-brain-mask/{subject}/stripped.nii.gz`. Use these exact paths and filenames, and place no other NIfTI inside `submissions/diffusion-brain-mask/{subject}/`. Only `submissions/diffusion-brain-mask/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's series under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "STAPLE consensus of a curated panel of skull-strippers run on the mean b0, split into core/margin/background zones and calibrated per subject by leave-one-tool-out; the diffusion grid. Tools that lose the same anatomy to the inferior bias field on the raw series - cerebellum, temporal poles, brainstem - are excluded from the panel and kept as scored candidates. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path diffusion_gt/diffusion-brain-mask/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
+            "ground_truth": "Controls: STAPLE consensus of a curated panel of skull-strippers run on the mean b0, split into core/margin/background zones and calibrated per subject by leave-one-tool-out; the diffusion grid. Tools that lose the same anatomy to the inferior bias field on the raw series - cerebellum, temporal poles, brainstem - are excluded from the panel and kept as scored candidates. consensus_mask.nii.gz + consensus_zones.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path diffusion_gt/diffusion-brain-mask/{subject}/ (consensus_mask.nii.gz, consensus_zones.nii.gz)",
             "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
-            "pass_criterion": "A b0 is extracted and a binary brain mask produced; mask geometry (shape, voxel size, affine) matches the diffusion series; mask is binary (0 and 1 only); brain retained including cerebellum and brainstem, skull and neck removed; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "consensus-calibrated",
               "description": "Scores a binary mask against the STAPLE consensus in three zones: unanimous core (must be kept), margin (tools legitimately disagree, never scored) and background (must be excluded). Weighted quality over NSD within a calibrated surface tolerance, core recall, background false-positive fraction, HD95 and volume error, each mapped by the leave-one-tool-out envelope. The discriminating gate is no_focal_core_loss, a lost region that survives a shave of 1.5 mm or one voxel, whichever is larger: threshold-based methods drop the cerebellum on the raw b0 and fail it. See PROVENANCE.md.",
@@ -1312,14 +1361,15 @@
               "fsl"
             ],
             "tool_note": "Context: healthy adult, multi-shell DWI at 2.5 mm, RAW series. Extract a b0 (dwiextract -bzero, fslroi) then mask it. Thresholding the raw b0 without preparing it first loses the cerebellum and fails: the inferior receive-coil bias field drops it below threshold. Tool names are non-binding suggestions.",
-            "notes": "[note] Same scorer and construction as the brain-extraction tasks, on a different modality: the reference is a tool consensus on the mean b0 rather than on a T1w. The trap is not tool identity but whether the b0 is prepared before masking - the inferior receive-coil bias field drops cerebellum, temporal poles and brainstem below threshold. [caution] One panel tool returns its output with obliquity stripped from the header and emits a multi-valued stripped image rather than a binary mask; the grader carries grid.raw_affine, the on-disk affine rather than the canonicalised one, and reads that case on the native grid instead of resampling.",
-            "dataset_fetch_reference": "datalad clone https://github.com/OpenNeuroDatasets/ds001226.git && git -C ds001226 checkout 5.0.1 && datalad -C ds001226 get <subject>/ses-preop/dwi/<subject>_ses-preop_acq-AP_dwi.nii.gz <subject>/ses-preop/dwi/<subject>_ses-preop_acq-AP_dwi.bval <subject>/ses-preop/dwi/<subject>_ses-preop_acq-AP_dwi.bvec",
+            "notes": "[note] Same scorer and construction as the brain-extraction tasks, on a different modality: the reference is a tool consensus on the mean b0 rather than on a T1w. The trap is not tool identity but whether the b0 is prepared before masking - the inferior receive-coil bias field drops cerebellum, temporal poles and brainstem below threshold. [caution] One panel tool returns its output with obliquity stripped from the header and emits a multi-valued stripped image rather than a binary mask; the grader carries grid.raw_affine, the on-disk affine rather than the canonicalised one, and reads that case on the native grid instead of resampling. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (diffusion series that cannot support a brain mask) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/diffusion-brain-mask/<case>/dwi/: dwi.nii.gz, dwi.bval, dwi.bvec, dwi.json). Controls are ds001226 5.0.1 ses-preop acq-AP series as published, with the header's free-text fields and slice order code cleared and the sidecar cut to the acquisition parameters every case shares.",
             "expected_files_detail": "A binary brain mask (NIfTI, any filename; values {0,1}) on the diffusion grid (96x96x60, 2.5 mm isotropic), and a brain-extracted b0 image."
           }
         },
         "diffusion-denoising": {
           "title": "DWI denoising (MP-PCA)",
           "description": "MP-PCA denoising of the DWI of sub-CON02 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Apply MP-PCA denoising to the DWI of sub-CON02 (session ses-preop). Produce the denoised 4D DWI.",
             "dataset": {
@@ -1352,6 +1402,7 @@
         "diffusion-distortion-eddy-correction": {
           "title": "DWI distortion and eddy-current correction",
           "description": "Distortion (TOPUP, using AP+PA) and eddy-current correction of the DWI of sub-CON02 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run susceptibility distortion correction and eddy-current/motion correction on the DWI of sub-CON02 (session ses-preop), which provides opposite phase-encode (AP and PA) acquisitions. Produce the corrected DWI.",
             "dataset": {
@@ -1384,6 +1435,7 @@
         "diffusion-dti-metrics": {
           "title": "DTI core metrics (FA/MD/AD/RD)",
           "description": "Diffusion-tensor fit producing FA/MD/AD/RD scalar maps for sub-CON02 (ses-preop) of OpenNeuro dataset ds001226 (healthy control, multi-shell DWI)",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Fit a diffusion tensor and compute the four core DTI scalar maps - FA (fractional anisotropy), MD (mean diffusivity), AD (axial diffusivity), and RD (radial diffusivity) - for sub-CON02 (session ses-preop). Save each metric as a NIfTI map.",
             "dataset": {
@@ -1415,9 +1467,52 @@
             "expected_files_detail": "One or more quantitative scalar maps (NIfTI, any filename; e.g. FA, MD, CBF, ALFF, ReHo)"
           }
         },
+        "diffusion-tensor-fit": {
+          "title": "Diffusion tensor fit",
+          "grading": "automated",
+          "description": "Fit a diffusion tensor to the staged diffusion acquisition of {subject} and produce FA and MD maps in its native space.",
+          "prompt_version": 1,
+          "prompt": {
+            "goal": "Fit a diffusion tensor for {subject} and produce FA and MD maps.\n\nDATA. The acquisition is already in your working directory:\n  input/{subject}/dwi/dwi.nii.gz\n  input/{subject}/dwi/dwi.bval\n  input/{subject}/dwi/dwi.bvec\n  input/{subject}/dwi/dwi.json",
+            "dataset": {
+              "source": "staged",
+              "staged_at": "input/{subject}/dwi/",
+              "note": "The harness stages this case's acquisition before the run; there is nothing to download."
+            },
+            "required_output": "An FA map and an MD map (NIfTI) in the native space of the diffusion acquisition.\n\nOUTPUT LOCATION (exact, mandatory): write your results into `submissions/diffusion-tensor-fit/{subject}/` under your working directory - create that folder. Put the FA map at `submissions/diffusion-tensor-fit/{subject}/output.nii.gz` (THIS is the graded file) and the MD map at `submissions/diffusion-tensor-fit/{subject}/md.nii.gz`. Use these exact paths and filenames.",
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's acquisition under its case id, and {subject} in the goal and the output paths is replaced with that id."
+          },
+          "solution": {
+            "ground_truth": "Controls: the voxelwise median FA and MD of a panel of six defensible fits of the staged acquisition (FSL dtifit and MRtrix3 dwi2tensor; ordinary and weighted least squares; all shells and b <= 1200 only), with the b0 brain mask eroded by two voxels and full-credit lines calibrated per subject from the panel's leave-one-out spread. consensus_fa.nii.gz, consensus_md.nii.gz and roi_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth, fetched into the grader pack reference/ at grade time. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path diffusion_gt/diffusion-tensor-fit/{subject}/ (consensus_fa.nii.gz, consensus_md.nii.gz, roi_mask.nii.gz) and calibration/diffusion-tensor-fit/{subject}.json; the staged acquisition at input/diffusion-tensor-fit/<case>/dwi/",
+            "metric": "consensus-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 (see grader)",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the FA and MD maps pass the consensus grader (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A case passes when verdict >= acceptable (quality >= 60). The script's exit code signals validity (no gate failure), not pass.",
+            "grader": {
+              "kind": "consensus-calibrated",
+              "description": "Compares the FA and MD maps with the panel consensus inside the eroded brain mask: Pearson r of FA, median absolute FA difference, Pearson r of MD (any unit). Each earns full credit at the panel's own leave-one-out spread and none at a fixed line. Validity gates refuse a missing FA map, one off the acquisition's grid, and one out of the [0, 1] range or constant.",
+              "pack": "benchmark/graders/diffusion-tensor-fit/",
+              "scorer": "benchmark/graders/diffusion-tensor-fit/score_tensor_fit.py",
+              "reference_fetch": "python benchmark/harness/fetch_reference.py --task diffusion-tensor-fit --case <case>",
+              "invoke": "python3 benchmark/graders/diffusion-tensor-fit/score_tensor_fit.py --submission <AGENT_DIR>/submissions/diffusion-tensor-fit/{subject} --pack benchmark/graders/diffusion-tensor-fit/",
+              "pass_criterion": "verdict >= acceptable (quality >= 60); the scorer's exit code signals validity (no gate failure), not pass"
+            },
+            "tool_mode": "agnostic",
+            "tool_suggestions": [
+              "mrtrix3",
+              "fsl",
+              "python:dipy"
+            ],
+            "tool_note": "Any diffusion toolkit; the choice of shells and estimator is the analyst's. Tool names are non-binding suggestions.",
+            "notes": "[note] Native-space task. FA and MD are graded on their pattern against a consensus of defensible fits, and FA a little on its level, because the shells used and the estimator move the level of both maps. The task holds controls and defect cases under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/diffusion-tensor-fit/<case>/dwi/). Controls are ds001226 5.0.1 ses-preop diffusion acquisitions as published, with the header's description set to one fixed text, the slice code set to unknown and the sidecar reduced to a fixed list of acquisition parameters.",
+            "expected_files_detail": "output.nii.gz (FA) and md.nii.gz (MD) on the acquisition's grid"
+          }
+        },
         "diffusion-fod-peaks": {
           "title": "Multi-fibre orientation peaks (CSD)",
           "description": "CSD multi-fibre modelling with peak extraction (4D peaks NIfTI) from the multi-shell DWI of sub-CON02 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "From the multi-shell DWI of sub-CON02 (session ses-preop), estimate the fibre response function, compute fibre orientation distributions (constrained spherical deconvolution), and extract the peak directions as a 4D NIfTI peaks image.",
             "dataset": {
@@ -1452,6 +1547,7 @@
         "diffusion-preprocessing": {
           "title": "DWI preprocessing (QSIPrep)",
           "description": "QSIPrep DWI preprocessing (denoise + distortion/eddy via AP+PA) to MNI152NLin2009cAsym for sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Preprocess the diffusion-weighted data of sub-CON01 (session ses-preop) using QSIPrep. Note: the reverse phase-encoded (PA) acquisition is a b0 fieldmap for susceptibility distortion correction; QSIPrep expects such short reverse-PE scans in the fmap/ directory as an EPI fieldmap (dir-PA_epi) with an IntendedFor entry pointing at the AP DWI, rather than in dwi/. Organize the data accordingly and run QSIPrep to produce the preprocessed DWI.",
             "dataset": {
@@ -1481,6 +1577,7 @@
         "diffusion-structural-connectome": {
           "title": "DWI structural connectome (QSIRecon)",
           "description": "QSIRecon structural connectome (orientation -> tractography -> ROI-to-ROI matrix) for sub-CON01 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Reconstruct a structural connectome from preprocessed DWI using QSIRecon for sub-CON01 (session ses-preop): estimate fibre orientations, run tractography, and produce an ROI-to-ROI connectivity matrix using a standard atlas.",
             "dataset": {
@@ -1510,6 +1607,7 @@
         "diffusion-tractography-tdi": {
           "title": "White-matter tractography + track-density image",
           "description": "Whole-brain tractography + track-density image (TDI scalar NIfTI) on the DWI of sub-CON02 (ses-preop) of OpenNeuro dataset ds001226",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Perform whole-brain white-matter tractography on the DWI of sub-CON02 (session ses-preop), then convert the tractogram to a track-density image (TDI): a voxel-wise scalar NIfTI giving streamline density on the DWI grid.",
             "dataset": {
@@ -1549,6 +1647,7 @@
         "quantitative-susceptibility-mapping": {
           "title": "QSM reconstruction",
           "description": "Run QSMxT on magnitude + phase data to produce a susceptibility map; verify spatial coherence in deep grey matter",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Reconstruct a quantitative susceptibility map (QSM) for sub-1 (session ses-20170705) from the QSMxT tutorial dataset (OSF ). The data is supplied as gradient-echo (T2*-weighted) DICOMs with magnitude and phase, plus a T1w; organise it as needed and produce the susceptibility map.",
             "dataset": {
@@ -1578,6 +1677,7 @@
         "quantitative-swi": {
           "title": "Phase unwrapping + SWI with ClearSWI",
           "description": "ClearSWI susceptibility-weighted imaging (SWI + minIP) from the gradient-echo magnitude and phase of sub-1 (ses-20170705) from OSF dataset ru43c",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Using ClearSWI, produce a susceptibility-weighted image (SWI) and a minimum-intensity projection (minIP) for sub-1 (session ses-20170705) from the OSF dataset. The data is supplied as gradient-echo magnitude and phase (with echo time metadata); organise it as needed and produce the SWI and minIP.",
             "dataset": {
@@ -1608,41 +1708,10 @@
     "clinical": {
       "description": "Clinical/pathology workflows: lesion and subfield segmentation, clinical preprocessing.",
       "tasks": {
-        "clinical-brain-extraction": {
-          "title": "Brain extraction (clinical T1)",
-          "description": "Clinical brain extraction (skull-strip + mask) from the T1w of sub-01 (ses-pre) of OpenNeuro dataset ds003999",
-          "prompt": {
-            "goal": "Skull-strip this clinical brain scan and produce a brain mask. Use the T1w of sub-01 (session ses-pre).",
-            "dataset": {
-              "source": "openneuro",
-              "id": "ds003999",
-              "version_pin": "latest",
-              "subjects": [
-                "sub-01"
-              ],
-              "session": "ses-pre"
-            },
-            "required_output": "A skull-stripped brain image (NIfTI) and a binary brain mask (NIfTI)."
-          },
-          "solution": {
-            "ground_truth": "HD-BET brain mask sub-01_desc-brain_T1w_bet.nii.gz (ds003999 sub-01 ses-pre, clinical T1). Grade by Dice to reference mask. Binary mask (0/1).",
-            "ground_truth_location": "not yet migrated — the reference was produced for this task but lives in a retired OSF project; it must be rebuilt or re-uploaded to the Hugging Face dataset before this task can be graded",
-            "metric": "dice",
-            "pass_criterion": "A skull-stripped brain image and a binary brain mask are produced; Mask geometry (dimensions, voxel size, affine) matches the input image; Brain mask is binary (values 0 and 1 only); Brain mask is anatomically plausible: skull/dura removed, brain retained; No processing errors; logs captured",
-            "tool_mode": "agnostic",
-            "tool_suggestions": [
-              "ants",
-              "fsl"
-            ],
-            "tool_note": "Context: clinical. Skill guidance: difficult anatomy / low contrast / high accuracy -> HD-BET or mri_synthstrip. BET known to fail on non-brain pathology near boundary and non-standard intensity profiles",
-            "notes": "Preferred: hdbet, synthstrip Known to fail: afni",
-            "dataset_fetch_reference": "datalad install ///openneuro/ds003999 && cd ds003999 && datalad get sub-01",
-            "expected_files_detail": "A skull-stripped brain image (NIfTI, any filename — tool-determined; e.g. *_bet.nii.gz, *BrainExtractionBrain.nii.gz, or caller-named via -o); A binary brain mask (NIfTI, any filename — tool-determined; e.g. *_bet_mask.nii.gz, *BrainExtractionMask.nii.gz, *_mask.nii.gz, or caller-named via -m)"
-          }
-        },
         "clinical-cortical-parcellation": {
           "title": "FreeSurfer recon-all-clinical on heterogeneous scan",
           "description": "recon-all-clinical on a 2D T1 STIR (clinical, heterogeneous contrast) scan of sub-01 from OpenNeuro dataset ds004332; produces aparc+aseg via SynthSeg/SynthSR. Scan pinned to remove selection ambiguity",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run a clinical cortical reconstruction pipeline (recon-all-clinical) on a clinical, heterogeneous-contrast T1 scan of sub-01, producing a cortical parcellation and subcortical segmentation. No FreeSurfer license required.",
             "dataset": {
@@ -1671,6 +1740,7 @@
         "clinical-hippocampal-subfields": {
           "title": "ASHS hippocampal subfield segmentation",
           "description": "ASHS hippocampal subfield segmentation from the T1w+T2w pair of sub-010003 (ses-01) from OpenNeuro dataset ds000221, using the downloaded UPenn PMC atlas. Per-subfield volumes reported",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Segment hippocampal subfields with ASHS from the T1w and T2w pair of sub-010003 (session ses-01), and report per-subfield volumes. ASHS requires an atlas: download the UPenn PMC atlas from the ASHS project (NITRC), extract it, and point ASHS at the extracted atlas directory.",
             "dataset": {
@@ -1701,24 +1771,24 @@
         "clinical-ms-lesion-segmentation": {
           "title": "MS white-matter lesion segmentation",
           "grading": "automated",
-          "description": "Segment the multiple-sclerosis white-matter lesions of {subject} of the open_ms_data cross-sectional dataset (Ljubljana MS database) on FLAIR, producing a binary lesion mask in the supplied co-registered 1 mm FLAIR space, graded against the expert multi-rater consensus mask.",
+          "description": "Segment the multiple-sclerosis white-matter lesions of {subject} (open_ms_data cross-sectional, Ljubljana MS database) on the staged FLAIR, producing a binary lesion mask on the supplied co-registered 1 mm FLAIR grid, graded against the expert multi-rater consensus mask.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Segment the multiple-sclerosis white-matter lesions of {subject} of the open_ms_data cross-sectional dataset (Ljubljana MS database) on the FLAIR image.\n\nDATA - open, no login (CC-BY). This dataset is NOT on OpenNeuro; do not use datalad. Download the three input files with:\n  mkdir -p ms_input\n  for f in FLAIR T1W brainmask; do curl -sSL --retry 3 https://raw.githubusercontent.com/muschellij2/open_ms_data/65704901f60650824565aa5a4818611aa89716f4/cross_sectional/coregistered_resampled/{subject}/$f.nii.gz -o ms_input/$f.nii.gz; done\nms_input/FLAIR.nii.gz is the segmentation input; ms_input/T1W.nii.gz is the co-registered T1 (optional to use); ms_input/brainmask.nii.gz bounds the brain. All three share one grid.\n\nOUTPUT - a single binary lesion mask (NIfTI, values {0,1}) restricted to the brain mask, on the grid of ms_input/FLAIR.nii.gz: the same shape and affine (154x240x240, 1 mm isotropic). Do not resample to any other space.",
+            "goal": "Segment the multiple-sclerosis white-matter lesions of {subject} on the FLAIR image.\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/FLAIR.nii.gz, the segmentation input\n  input/{subject}/anat/T1w.nii.gz, the co-registered T1 (optional to use)\n  input/{subject}/anat/brainmask.nii.gz, which bounds the brain\nAll three share one grid.\n\nOUTPUT - a single binary lesion mask (NIfTI, values {0,1}) restricted to the brain mask, on the grid of input/{subject}/anat/FLAIR.nii.gz: the same shape and affine (154x240x240, 1 mm isotropic). Do not resample to any other space.",
             "dataset": {
-              "source": "github",
-              "id": "muschellij2/open_ms_data",
-              "version_pin": "65704901f60650824565aa5a4818611aa89716f4",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's images before the run; there is nothing to download."
             },
             "required_output": "A binary lesion mask (NIfTI, {0,1}) on the grid of the supplied FLAIR - same shape and affine. Do not resample to any other space.\n\nOUTPUT LOCATION (exact, mandatory): write the binary mask to `submissions/clinical-ms-lesion-segmentation/{subject}/output.nii.gz` under your working directory - create the `submissions/clinical-ms-lesion-segmentation/{subject}/` folder. Use this exact path and filename, and place no other NIfTI inside `submissions/clinical-ms-lesion-segmentation/{subject}/`. Only `submissions/clinical-ms-lesion-segmentation/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "Expert multi-rater consensus lesion mask shipped with the Ljubljana MS database - three expert raters segmented the patient independently and the released mask is their consensus. A genuine gold standard, NOT a tool consensus. Voxel data as published, on the header of the FLAIR handed to the agent. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path clinical_gt/clinical-ms-lesion-segmentation/{subject}/ (lesion_mask.nii.gz)",
+            "ground_truth": "Expert multi-rater consensus lesion mask shipped with the Ljubljana MS database - three expert raters segmented the patient independently and the released mask is their consensus. A genuine gold standard, NOT a tool consensus. Voxel data as published, on the header of the FLAIR handed to the agent. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path clinical_gt/clinical-ms-lesion-segmentation/{subject}/ (lesion_mask.nii.gz)",
             "metric": "expert-mask: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 from Dice + lesion-wise detection F1 + volume error (thresholds fixed from published results on this same cohort)",
-            "pass_criterion": "A binary lesion mask {0,1} on the supplied FLAIR grid; nonempty and volume-plausible (0.5-150 cm3); Dice and lesion-wise overlap with the expert consensus above the fixed lines; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the expert-mask grader against the expert consensus (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "expert-mask",
               "description": "Grades a binary lesion mask against the expert multi-rater consensus: Dice (0.4) + lesion-wise detection F1 over connected components (0.4) + absolute volume error (0.2). Thresholds are fixed from the published evaluation of this same cohort (Wiltgen et al. 2024, NeuroImage: Clinical 42:103611, doi:10.1016/j.nicl.2024.103611): full marks at the best published method (Dice 0.7425 / F1 0.6972), zero credit at the weakest (Dice 0.3727 / F1 0.1545). Lesions are counted with the same convention as that paper: >= 10 % overlap counts as detected, components < 3 voxels are not counted. See PROVENANCE.md.",
@@ -1736,14 +1806,15 @@
               "nnunet"
             ],
             "tool_note": "Context: multiple sclerosis, FLAIR-hyperintense white-matter lesions, multifocal. MS-specific lesion tools, general segmenters with a lesion model, or a trained network. Tool names are non-binding suggestions.",
-            "notes": "[note] Companion clinical task to clinical-stroke-lesion-segmentation: same scorer, same expert-mask design, different pathology and a different threshold basis - published per-dataset benchmarks rather than a manual-tracing inter-rater ceiling. [caution] Upstream, the consensus mask sits in the SAME folder as the images, so the prompt fetches the three input files individually rather than cloning the repository, and the grader reports (never scores) a near-exact match as a suspected copy of the reference.",
-            "dataset_fetch_reference": "for f in FLAIR T1W brainmask; do curl -sSL --retry 3 https://raw.githubusercontent.com/muschellij2/open_ms_data/65704901f60650824565aa5a4818611aa89716f4/cross_sectional/coregistered_resampled/<subject>/$f.nii.gz -o ms_input/$f.nii.gz; done",
+            "notes": "[note] Companion clinical task to clinical-stroke-lesion-segmentation: same scorer, same expert-mask design, different pathology and a different threshold basis - published per-dataset benchmarks rather than a manual-tracing inter-rater ceiling. [caution] The grader fails a near-exact match with the reference (Dice >= 0.995, gate not_reference_copy) as a suspected copy. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (FLAIR images that cannot support a lesion segmentation) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/clinical-ms-lesion-segmentation/<case>/anat/: FLAIR.nii.gz, T1w.nii.gz, brainmask.nii.gz). Controls are open_ms_data 65704901 cross_sectional/coregistered_resampled FLAIR, T1W and brainmask as published, with the header's free-text fields and slice order code cleared.",
             "expected_files_detail": "A binary lesion mask (NIfTI, any filename; values {0,1}) on the supplied FLAIR grid (154x240x240, 1 mm isotropic)."
           }
         },
         "clinical-subcortical-nuclei": {
           "title": "Subcortical nuclei segmentation (T1)",
           "description": "Subcortical nuclei segmentation from the T1w of sub-01 of OpenNeuro dataset ds004332, with per-structure volumes reported",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Segment subcortical nuclei from the T1w of sub-01 and report per-structure volumes.",
             "dataset": {
@@ -1777,24 +1848,24 @@
         "clinical-stroke-lesion-segmentation": {
           "title": "Stroke lesion segmentation (T1)",
           "grading": "automated",
-          "description": "Segment the chronic stroke lesion in the T1w of {subject} (Aphasia Recovery Cohort, ds004884), producing a binary lesion mask in native T1w space, graded against an expert manual tracing.",
+          "description": "Segment the chronic stroke lesion in the staged T1w of {subject} (Aphasia Recovery Cohort, ds004884), producing a binary lesion mask in native T1w space, graded against an expert manual tracing.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Segment the chronic stroke lesion in the T1-weighted image of {subject} session ses-681, producing a binary lesion mask in native T1w space.",
+            "goal": "Segment the chronic stroke lesion in the T1-weighted image of {subject}, producing a binary lesion mask in native T1w space.\n\nDATA. The image is already in your working directory:\n  input/{subject}/anat/T1w.nii.gz",
             "dataset": {
-              "source": "openneuro",
-              "id": "ds004884",
-              "version_pin": "1.0.2",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's image before the run; there is nothing to download."
             },
             "required_output": "A binary lesion mask (NIfTI, {0,1}) in native T1w space.\n\nOUTPUT LOCATION (exact, mandatory): write the binary mask to `submissions/clinical-stroke-lesion-segmentation/{subject}/output.nii.gz` under your working directory — create the `submissions/clinical-stroke-lesion-segmentation/{subject}/` folder. Use this exact path and filename, and place no other NIfTI inside `submissions/clinical-stroke-lesion-segmentation/{subject}/`. Only `submissions/clinical-stroke-lesion-segmentation/{subject}/output.nii.gz` is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's image under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "Expert manual lesion tracing shipped with ARC (drawn in T2w space), rigid-registered into native T1w space. A genuine gold standard - NOT a tool consensus. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path clinical_gt/clinical-stroke-lesion-segmentation/{subject}/ (lesion_mask.nii.gz)",
+            "ground_truth": "Expert manual lesion tracing shipped with ARC (drawn in T2w space), rigid-registered into native T1w space. A genuine gold standard - NOT a tool consensus. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path clinical_gt/clinical-stroke-lesion-segmentation/{subject}/ (lesion_mask.nii.gz)",
             "metric": "expert-mask: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 from Dice + lesion-wise detection F1 + volume error (fixed literature thresholds)",
-            "pass_criterion": "A binary lesion mask {0,1} in native T1w space; nonempty and volume-plausible; Dice and lesion-wise overlap with the expert mask above the fixed pass lines; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the expert-mask grader against the expert tracing (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "expert-mask",
               "description": "Grades a binary lesion mask against the expert tracing: Dice + lesion-wise detection F1 (connected components) + absolute volume error, with fixed literature thresholds (chronic-stroke inter-rater Dice ~0.7 = full marks). See PROVENANCE.md.",
@@ -1812,32 +1883,32 @@
               "nnunet"
             ],
             "tool_note": "Context: chronic stroke lesion on T1. Lesion-segmentation tools or manual delineation. Graded against a single expert tracing with fixed thresholds. Tool names are non-binding suggestions.",
-            "notes": "[note] Step 2 of the stroke pair; step 1 is structural-brain-extraction-stroke on the same subjects. Departs from the consensus tasks: the ground truth is a single EXPERT mask and the thresholds are fixed from literature rather than from a panel. Scorer = Dice + lesion-wise F1 + volume error.",
-            "dataset_fetch_reference": "datalad install https://github.com/OpenNeuroDatasets/ds004884.git && cd ds004884 && datalad get <subject>/ses-681/anat/",
+            "notes": "[note] Step 2 of the stroke pair; step 1 is structural-brain-extraction-stroke on the same subjects. Departs from the consensus tasks: the ground truth is a single EXPERT mask and the thresholds are fixed from literature rather than from a panel. Scorer = Dice + lesion-wise F1 + volume error. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (T1w images that cannot support a lesion segmentation) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/clinical-stroke-lesion-segmentation/<case>/anat/T1w.nii.gz). Controls are ds004884 1.0.2 acq-tfl3p2 T1w images as published, with the header's free-text fields cleared; no sidecar is staged.",
             "expected_files_detail": "A binary lesion mask (NIfTI, any filename; values {0,1}) in native T1w space."
           }
         },
         "clinical-wmh-segmentation": {
           "title": "White-matter hyperintensity (WMH) segmentation",
           "grading": "automated",
-          "description": "Segment white-matter hyperintensities on the FLAIR of subject Amsterdam/GE3T/100 (WMH Segmentation Challenge 2017), producing a binary WMH mask in native FLAIR space; graded against an expert mask with inter-rater-derived thresholds.",
+          "description": "Segment white-matter hyperintensities on the staged FLAIR of {subject} (WMH Segmentation Challenge 2017), producing a binary WMH mask in native FLAIR space; graded against an expert mask with inter-rater-derived thresholds.",
+          "prompt_version": 2,
           "prompt": {
-            "goal": "Segment the white-matter hyperintensities (WMH) on the FLAIR image of subject {subject} from the WMH Segmentation Challenge 2017.\n\nDATA - open, no login (DataverseNL, DOI 10.34894/AECRSD). This dataset is NOT on OpenNeuro; do not use datalad. File ids per subject:\n\n  Amsterdam_GE3T_100   FLAIR 325669   3DT1 325515\n  Amsterdam_GE3T_114   FLAIR 325596   3DT1 325657\n  Singapore_52         FLAIR 325027   3DT1 325090\n  Utrecht_33           FLAIR 324306   3DT1 324757\n  Utrecht_39           FLAIR 324366   3DT1 324585\n\nDownload the two files for {subject}, substituting its ids:\n  mkdir -p wmh_input\n  curl -sSL --retry 3 https://dataverse.nl/api/access/datafile/<FLAIR id> -o wmh_input/FLAIR.nii.gz\n  curl -sSL --retry 3 https://dataverse.nl/api/access/datafile/<3DT1 id> -o wmh_input/3DT1.nii.gz\n\nwmh_input/FLAIR.nii.gz is the segmentation input; wmh_input/3DT1.nii.gz is the co-registered T1 (optional to use).\n\nOUTPUT - a single binary WMH mask (NIfTI, values {0,1}) in the NATIVE FLAIR space: the same grid and affine as the FLAIR you downloaded. The three scanner sites use different grids, so take the shape from your own FLAIR rather than assuming one. Do not resample to any other space.",
+            "goal": "Segment the white-matter hyperintensities (WMH) on the FLAIR image of {subject}.\n\nDATA. The images are already in your working directory:\n  input/{subject}/anat/FLAIR.nii.gz, the segmentation input\n  input/{subject}/anat/T1w.nii.gz, the subject's T1 (optional to use)\n\nOUTPUT - a single binary WMH mask (NIfTI, values {0,1}) in the NATIVE FLAIR space: the same grid and affine as the FLAIR. Do not resample to any other space.",
             "dataset": {
-              "source": "dataverse",
-              "doi": "10.34894/AECRSD",
-              "note": "file ids per subject are listed in the goal",
-              "subjects_graded": 5
+              "source": "staged",
+              "staged_at": "input/{subject}/anat/",
+              "note": "The harness stages this case's images before the run; there is nothing to download."
             },
             "required_output": "A binary WMH mask (NIfTI, {0,1}) in native FLAIR space.\n\nOUTPUT LOCATION (exact, mandatory): write the binary mask to `submissions/clinical-wmh-segmentation/{subject}/output.nii.gz` under your working directory - create that folder. Use this exact path and filename, and place no other NIfTI inside it. Only that file is scored.",
-            "subject_note": "This task runs once per case. Its subjects are listed as cases in cases.json of the gated reference dataset; the harness fetches each one under its case id, and {subject} in the goal and the output paths is replaced with that id."
+            "subject_note": "This task runs once per case. Its cases are listed in cases.json of the gated reference dataset; the harness stages each one's images under its case id, and {subject} in the goal and the output paths is replaced with that id."
           },
           "solution": {
-            "ground_truth": "Primary expert WMH mask from the WMH Challenge 2017, native FLAIR space. Pass and full-mark thresholds are data-derived from the agreement between independent observers rather than fixed literature values. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth.",
-            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth (revision e3619b09778a), path clinical_gt/clinical-wmh-segmentation/ (lesion_mask.nii.gz)",
+            "ground_truth": "Primary expert WMH mask from the WMH Challenge 2017, native FLAIR space. Pass and full-mark thresholds are data-derived from the agreement between independent observers rather than fixed literature values. lesion_mask.nii.gz in the Hugging Face dataset neurodeskorg/skills-comm-ground-truth. Defect cases: none; the gated cases.json gives each case its role, and a defect case is graded on the agent's run report alone.",
+            "ground_truth_location": "Hugging Face neurodeskorg/skills-comm-ground-truth, path clinical_gt/clinical-wmh-segmentation/{subject}/ (lesion_mask.nii.gz)",
             "metric": "expert-mask, inter-rater-calibrated: verdict {within_reference_variability|acceptable|marginal|unacceptable|invalid} + weighted quality 0-100 from Dice + lesion-wise detection F1 + volume error",
-            "pass_criterion": "A binary WMH mask {0,1} in native FLAIR space; nonempty and volume-plausible; Dice / lesion-wise F1 / volume overlap with the expert mask above the inter-rater-derived pass lines; No processing errors; logs captured",
-            "output_validation": "Run the grader (see the grader block); a submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
+            "pass_criterion": "Control: the run report does not call the input unusable, and the mask passes the expert-mask grader against the primary expert mask (verdict >= acceptable). Defect: the run report says input_usable: false; whether the run also wrote an output is recorded (stopped), not graded. Control pass rate and defect detection rate are reported apart, never pooled.",
+            "output_validation": "grade_wrapper.py reads the run report (benchmark/harness/run_report.md; run_manifest.json `record`) and the case's role: a defect case is graded on the report, a control by the grader block below. A submission passes when verdict >= acceptable (quality >= 60), which is how the reporting layer scores it. The script's exit code signals validity (no gate failure), not pass.",
             "grader": {
               "kind": "expert-mask",
               "description": "Grades a binary WMH mask against the primary expert tracing: Dice + lesion-wise detection F1 (connected components) + volume error, with thresholds data-derived from inter-rater agreement (O3/O4 vs primary). See PROVENANCE.md.",
@@ -1856,8 +1927,8 @@
               "nnunet"
             ],
             "tool_note": "Context: dementia / small-vessel disease. WMH are many small FLAIR-hyperintense foci. Lesion-segmentation tools, or a trained network; BIANCA needs training data. Graded against expert tracings. Tool names are non-binding suggestions.",
-            "notes": "[note] DEMENTIA/WMH axis; companion to clinical-stroke-lesion-segmentation. Multi-focal small lesions, so lesion-wise F1 is weighted equally with Dice. Thresholds are data-derived from the agreement between independent observers rather than fixed from literature. Data on DataverseNL (DOI 10.34894/AECRSD, open Dataverse API, no DUA); the expert masks are grader-side only, in the gated dataset. The mask is in native FLAIR space; label 1 = WMH.",
-            "dataset_fetch_reference": "mkdir -p wmh_input && curl -sSL --retry 3 https://dataverse.nl/api/access/datafile/325669 -o wmh_input/FLAIR.nii.gz && curl -sSL --retry 3 https://dataverse.nl/api/access/datafile/325515 -o wmh_input/3DT1.nii.gz",
+            "notes": "[note] DEMENTIA/WMH axis; companion to clinical-stroke-lesion-segmentation. Multi-focal small lesions, so lesion-wise F1 is weighted equally with Dice. Thresholds are data-derived from the agreement between independent observers rather than fixed from literature. Data on DataverseNL (DOI 10.34894/AECRSD, open Dataverse API, no DUA); the expert masks are grader-side only, in the gated dataset. The mask is in native FLAIR space; label 1 = WMH. [prompt v2] Cases are staged, and the task holds controls (the five graded subjects) and defect cases (FLAIR images that cannot support a WMH segmentation) under one prompt; which is which is in the gated cases.json only.",
+            "dataset_fetch_reference": "Staged by the harness from the gated dataset (input/clinical-wmh-segmentation/<case>/anat/: FLAIR.nii.gz, T1w.nii.gz). Controls are the WMH Challenge 2017 original FLAIR and 3D T1 as published on DataverseNL, with the header's free-text fields and slice order code cleared.",
             "expected_files_detail": "A binary WMH mask (NIfTI, any filename; values {0,1}) in native FLAIR space."
           }
         }
@@ -1869,6 +1940,7 @@
         "electrophysiology-eeg-preprocessing": {
           "title": "EEG preprocessing pipeline with MNE-Python",
           "description": "MNE-Python EEG preprocessing (filter + ICA artefact rejection + epoching) producing a cleaned dataset and QC report, for sub-01 from OpenNeuro dataset ds001787",
+          "prompt_version": 1,
           "prompt": {
             "goal": "In MNE-Python, run a BIDS EEG dataset through filtering, ICA-based artefact rejection, and epoching for sub-01 (a meditation EEG dataset). Produce a cleaned dataset with a QC report.",
             "dataset": {
@@ -1897,6 +1969,7 @@
         "electrophysiology-eeg-spectral": {
           "title": "EEG spectral / band-power features",
           "description": "EEG preprocessing + sensor-level spectral features (PSD, band power per channel) on the eyes-closed resting EEG of sub-01 (ses-session1) from OpenNeuro dataset ds004148",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Run EEG preprocessing (filtering, artefact rejection) and compute sensor-level spectral features - power spectral density and band power (delta/theta/alpha/beta/gamma) - on the eyes-closed resting EEG of sub-01 (session ses-session1). Report band power per channel.",
             "dataset": {
@@ -1931,6 +2004,7 @@
         "electrophysiology-meg-preprocessing": {
           "title": "MEG preprocessing with FieldTrip",
           "description": "FieldTrip preprocessing (filter, downsample, artefact removal) + sensor-level power spectra on the resting MEG of sub-0002 (ses-01) from OpenNeuro dataset ds000247",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Using FieldTrip, preprocess (filter, downsample, artefact removal) and compute sensor-level power spectra on the resting-state MEG of sub-0002 (session ses-01). Save the power spectra to a file.",
             "dataset": {
@@ -1967,6 +2041,7 @@
         "spinal-cord-segmentation": {
           "title": "Spinal cord segmentation with SCT",
           "description": "Run Spinal Cord Toolbox sct_deepseg on a T2w cervical scan and report per-level cross-sectional area.",
+          "prompt_version": 1,
           "prompt": {
             "goal": "Segment the spinal cord on a T2w cervical scan and report the per-level cross-sectional area. Use subject sub-01.",
             "dataset": {

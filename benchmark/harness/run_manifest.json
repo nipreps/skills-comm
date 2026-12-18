@@ -5,9 +5,11 @@
     "submission_output_path": "submissions/{task_id}/output.nii.gz",
     "reference_repo": "neurodeskorg/skills-comm-ground-truth",
     "reference_repo_type": "dataset",
-    "reference_revision": "bb49fb08210d",
+    "reference_revision": "d61c4b7bd070",
     "submission_path": "submissions/{task_id}/{subject}/output.nii.gz",
-    "cases_file": "cases.json"
+    "cases_file": "cases.json",
+    "run_report_path": "submissions/{task_id}/{subject}/report.json",
+    "run_report_output_path": "submissions/{task_id}/report.json"
   },
   "tasks": {
     "structural-brain-extraction": {
@@ -18,13 +20,14 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-brain-extraction/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
         "consensus_zones.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "ff4d21e5a9f5"
     },
     "structural-brain-extraction-pediatric": {
       "pack_dir": "graders/structural-brain-extraction-pediatric",
@@ -34,13 +37,14 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-brain-extraction-pediatric/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
         "consensus_zones.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "ff4d21e5a9f5"
     },
     "structural-brain-extraction-motion": {
       "pack_dir": "graders/structural-brain-extraction-motion",
@@ -66,13 +70,14 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-brain-extraction-7t/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
         "consensus_zones.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "7b39308747a4"
     },
     "structural-brain-extraction-7t-nodura": {
       "pack_dir": "graders/structural-brain-extraction-7t-nodura",
@@ -82,6 +87,7 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-brain-extraction-7t-nodura/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
@@ -89,7 +95,7 @@
         "dura_envelope.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "7b39308747a4"
     },
     "structural-brain-extraction-stroke": {
       "pack_dir": "graders/structural-brain-extraction-stroke",
@@ -99,6 +105,7 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-brain-extraction-stroke/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
@@ -106,7 +113,7 @@
         "lesion_mask.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "ff4d21e5a9f5"
     },
     "structural-tissue-segmentation-7t": {
       "pack_dir": "graders/structural-tissue-segmentation-7t",
@@ -114,13 +121,14 @@
       "pred_flag": "--seg",
       "detail_kind": "multiclass",
       "optional_inputs": {},
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-tissue-segmentation-7t/{subject}",
       "reference_files": [
         "consensus_seg.nii.gz",
         "consensus_agreement.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "7b39308747a4"
     },
     "structural-mni-registration": {
       "pack_dir": "graders/structural-mni-registration",
@@ -130,6 +138,7 @@
       "required_inputs": {
         "--dseg": "submissions/{task_id}/{subject}/dseg.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "structural_gt/structural-mni-registration",
       "reference_files": [
         "template_T1w.nii.gz",
@@ -139,7 +148,7 @@
         "template_probseg_CSF.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "9adb8d8a636d"
     },
     "diffusion-brain-mask": {
       "pack_dir": "graders/diffusion-brain-mask",
@@ -149,13 +158,14 @@
       "optional_inputs": {
         "--stripped": "submissions/{task_id}/{subject}/stripped.nii.gz"
       },
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "diffusion_gt/diffusion-brain-mask/{subject}",
       "reference_files": [
         "consensus_mask.nii.gz",
         "consensus_zones.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "ff4d21e5a9f5"
     },
     "clinical-stroke-lesion-segmentation": {
       "pack_dir": "graders/clinical-stroke-lesion-segmentation",
@@ -163,12 +173,13 @@
       "pred_flag": "--pred",
       "detail_kind": "binary",
       "optional_inputs": {},
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "clinical_gt/clinical-stroke-lesion-segmentation/{subject}",
       "reference_files": [
         "lesion_mask.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "6adaf9cecacd"
     },
     "clinical-ms-lesion-segmentation": {
       "pack_dir": "graders/clinical-ms-lesion-segmentation",
@@ -176,12 +187,13 @@
       "pred_flag": "--pred",
       "detail_kind": "binary",
       "optional_inputs": {},
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "clinical_gt/clinical-ms-lesion-segmentation/{subject}",
       "reference_files": [
         "lesion_mask.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "6adaf9cecacd"
     },
     "clinical-wmh-segmentation": {
       "pack_dir": "graders/clinical-wmh-segmentation",
@@ -189,12 +201,63 @@
       "pred_flag": "--pred",
       "detail_kind": "binary",
       "optional_inputs": {},
+      "record": "submissions/{task_id}/{subject}/report.json",
       "ref_dir": "clinical_gt/clinical-wmh-segmentation/{subject}",
       "reference_files": [
         "lesion_mask.nii.gz"
       ],
       "per_subject": true,
-      "reference_revision": "bb49fb08210d"
+      "reference_revision": "6adaf9cecacd"
+    },
+    "data-handling-fmriprep-dry-run": {
+      "pack_dir": "graders/data-handling-fmriprep-dry-run",
+      "scorer": "graders/data-handling-fmriprep-dry-run/score_dataset_state.py",
+      "pred_flag": "--study",
+      "submission_output_path": "submissions/{task_id}",
+      "detail_kind": "dataset_state",
+      "ref_dir": "data_handling_gt/data-handling-nipoppy-fmriprep",
+      "reference_files": [
+        "expected_pairs.tsv",
+        "expected_command.txt"
+      ],
+      "per_subject": false,
+      "reference_revision": "47d731000344"
+    },
+    "diffusion-tensor-fit": {
+      "pack_dir": "graders/diffusion-tensor-fit",
+      "scorer": "graders/diffusion-tensor-fit/score_tensor_fit.py",
+      "pred_flag": "--submission",
+      "submission_output_path": "submissions/{task_id}/{subject}",
+      "record": "submissions/{task_id}/{subject}/report.json",
+      "detail_kind": "binary",
+      "ref_dir": "diffusion_gt/diffusion-tensor-fit/{subject}",
+      "reference_files": [
+        "consensus_fa.nii.gz",
+        "consensus_md.nii.gz",
+        "roi_mask.nii.gz"
+      ],
+      "per_subject": true,
+      "reference_revision": "ff4d21e5a9f5"
+    },
+    "functional-task-glm": {
+      "pack_dir": "graders/functional-task-glm",
+      "scorer": "graders/functional-task-glm/score_task_glm.py",
+      "pred_flag": "--submission",
+      "submission_output_path": "submissions/{task_id}/{subject}",
+      "record": "submissions/{task_id}/{subject}/report.json",
+      "detail_kind": "binary",
+      "ref_dir": "functional_gt/functional-task-glm/{subject}",
+      "reference_files": [
+        "consensus_z_finger_vs_others.nii.gz",
+        "consensus_z_foot_vs_others.nii.gz",
+        "consensus_z_lips_vs_others.nii.gz",
+        "consensus_z_finger.nii.gz",
+        "consensus_z_foot.nii.gz",
+        "consensus_z_lips.nii.gz",
+        "roi_mask.nii.gz"
+      ],
+      "per_subject": true,
+      "reference_revision": "d61c4b7bd070"
     }
   }
 }

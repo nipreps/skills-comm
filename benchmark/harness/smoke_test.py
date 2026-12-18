@@ -60,8 +60,9 @@ _SUBJECTS = {}   # task -> subjects from the gated cases.json, fetched once per 
 
 
 def subjects(task, spec):
-    """A task's subjects: the manifest's list if it still has one, else the reference
-    dataset's gated cases.json."""
+    """A task's subjects with a reference: the manifest's list if it still has one, else
+    the reference dataset's gated cases.json, without the defect cases of a task that
+    grades them on a record."""
     if spec.get("subjects"):
         return spec["subjects"]
     if not spec.get("per_subject"):
@@ -72,7 +73,10 @@ def subjects(task, spec):
         except ImportError:
             import cases as cases_mod
         cs = cases_mod.load(MANIFEST)
-        _SUBJECTS.update({t: cases_mod.subjects_of(cs, t) for t in MAN})
+        # a task with a record has no reference for its defect cases: the wrapper grades
+        # their record, so there is nothing here to probe them against
+        _SUBJECTS.update({t: (cases_mod.referenced_subjects_of(cs, t) if MAN[t].get("record")
+                              else cases_mod.subjects_of(cs, t)) for t in MAN})
     return _SUBJECTS.get(task) or [None]
 
 # which reference file a submission is compared against, per scorer family
@@ -214,6 +218,84 @@ def run_segmentation(task, spec, rows):
                 rows.append((task, sub, f"rubric of {other}", "refused", "refused", True))
 
 
+def run_dataset_state(task, spec, rows):
+    """Probe the scorer that grades a dataset rather than an image.
+
+    This family cannot be probed the way the others are. Their selftest copies the graded
+    reference in as a perfect submission, which works because the reference and the
+    submission are the same kind of object. Here the reference is a list of
+    participant-sessions and the submission is a Nipoppy study, so there is nothing to
+    copy: a correct submission can only be produced by running the tool.
+
+    What is probed instead is the half that does not need one. An empty submission must be
+    refused, and refused for the stated reasons rather than by crashing -- which exercises
+    the pack, the fetched reference, the rubric and every gate on the path. If the build
+    tree carries a reference study at `nipoppy_reference_study/`, that is graded too and
+    must come back complete.
+    """
+    sc = scorer(spec["scorer"])
+    pack = REPO / spec["pack_dir"]
+    expect = {"study_initialised", "pipeline_installed", "rerun_selection"}
+
+    empty = Path(tempfile.mkdtemp(prefix="smoke_dataset_state_"))
+    try:
+        r = sc.score(str(empty), str(pack))
+        v, q, f = verdict_of(r)
+        ok = v == "invalid" and expect.issubset(set(f))
+        rows.append((task, "-", "empty submission", "invalid",
+                     f"{v} q{q:.1f} {','.join(sorted(set(f) & expect)) or 'no gates fired'}", ok))
+    finally:
+        shutil.rmtree(empty, ignore_errors=True)
+
+    ref = (BUILD / "nipoppy_reference_study") if BUILD else None
+    if ref and ref.is_dir():
+        r = sc.score(str(ref), str(pack))
+        v, q, f = verdict_of(r)
+        rows.append((task, "-", "reference study", "complete at 100",
+                     f"{v} q{q:.1f} {','.join(f) or '-'}",
+                     v == "complete" and not f))
+
+
+def run_tensor_fit(task, spec, rows):
+    """Probe a scorer that grades FA and MD maps against a panel consensus.
+
+    The consensus maps themselves, handed in as the submission, must come back within the
+    reference's variability at 100; the same maps mirrored left-right must fail; an empty
+    submission must be refused for having no FA map, not by crashing.
+    """
+    sc = scorer(spec["scorer"])
+    for subject in subjects(task, spec):
+        pack = build_pack(task, spec, subject)
+        sub = Path(tempfile.mkdtemp(prefix="smoke_fit_"))
+        try:
+            r = sc.score(str(sub), str(pack))
+            v, q, f = verdict_of(r)
+            rows.append((task, subject or "-", "empty submission", "invalid",
+                         f"{v} q{q:.1f} {','.join(f) or '-'}",
+                         v == "invalid" and "fa_present" in f))
+
+            ref = pack / "reference"
+            shutil.copy(ref / "consensus_fa.nii.gz", sub / "output.nii.gz")
+            shutil.copy(ref / "consensus_md.nii.gz", sub / "md.nii.gz")
+            r = sc.score(str(sub), str(pack))
+            v, q, f = verdict_of(r)
+            rows.append((task, subject or "-", "consensus as submission", "within at 100",
+                         f"{v} q{q:.1f} {','.join(f) or '-'}",
+                         v == "within_reference_variability" and q == 100.0 and not f))
+
+            for name in ("output.nii.gz", "md.nii.gz"):
+                img = nib.load(str(sub / name))
+                flipped = np.asanyarray(img.dataobj)[::-1]
+                nib.save(nib.Nifti1Image(flipped, img.affine, img.header), str(sub / name))
+            r = sc.score(str(sub), str(pack))
+            v, q, f = verdict_of(r)
+            rows.append((task, subject or "-", "consensus mirrored", "fail",
+                         f"{v} q{q:.1f} {','.join(f) or '-'}", q < 60))
+        finally:
+            shutil.rmtree(sub, ignore_errors=True)
+            shutil.rmtree(pack, ignore_errors=True)
+
+
 def run_registration(task, spec, rows):
     cfg = REG_PROBES.get(task)
     if not cfg:
@@ -275,10 +357,21 @@ def main():
         spec = MAN[task]
         print(f"... {task}", flush=True)
         try:
-            if Path(spec["scorer"]).name == "score_registration.py":
+            name = Path(spec["scorer"]).name
+            if name == "score_registration.py":
                 run_registration(task, spec, rows)
-            else:
+            elif name == "score_dataset_state.py":
+                run_dataset_state(task, spec, rows)
+            elif name == "score_tensor_fit.py":
+                run_tensor_fit(task, spec, rows)
+            elif name in GRADED:
                 run_segmentation(task, spec, rows)
+            else:
+                # A scorer family nothing here knows how to probe is reported, not
+                # crashed through: an unprobed task is a gap, and a gap that reads as a
+                # harness error hides whatever else the run found.
+                rows.append((task, "-", "no probe for this scorer",
+                             "-", name, None))
         except Exception as e:
             rows.append((task, "-", "harness", "-", f"{type(e).__name__}: {str(e)[:50]}",
                          False))
